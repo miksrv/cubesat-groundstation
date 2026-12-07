@@ -23,7 +23,7 @@ The PHP/CodeIgniter backend and MySQL are **gone** — deleted, not deprecated. 
 the satellite's side. No cloud service is deployed and none is planned.
 
 **Stack:** React 19, Redux Toolkit (store kept, RTK Query removed with the backend it wrapped),
-Rsbuild, ECharts, Leaflet, three.js via react-three-fiber, mqtt.js, Jest. (Cypress went
+Rsbuild 2, ECharts, Leaflet, three.js via react-three-fiber, mqtt.js, Jest. (Cypress went
 with the backend it stubbed; see ROADMAP.) A Python ground
 receiver will join it for the USB-Heltec case.
 
@@ -51,6 +51,12 @@ data layer exists to hold.
 **Attitude bypasses Redux.** It arrives at 2 Hz and drives one imperative three.js scene, so it goes
 into a ref and the scene interpolates on its own animation frame. A dispatch per sample would
 re-render the tree for a value only the WebGL scene consumes.
+
+**The satellite has three profiles: `GROUND`, `FLIGHT`, `MAINTENANCE`.** A profile *received* is
+carried as a verbatim string (old recordings hold `DEMO`, `HOSTED`, `DIAG`); the `Profile` type and
+`PROFILES` are only the vocabulary a command may name. `MAINTENANCE` is console/CLI-only, never a
+quick-command button. `delete_mission` is fenced on the satellite's *network* (refused while its
+access point is up or the mode is unknown), and the archive dialog mirrors that.
 
 **Withhold rather than fabricate, here too.** Three panels used to show values the satellite does
 not measure: a battery current and wattage derived from a field no sensor produces, four
@@ -174,7 +180,8 @@ yarn test                         # jest
 yarn eslint:check
 yarn prettier:check
 yarn build                        # PUBLIC_SOURCE=live by default
-PUBLIC_SOURCE=replay yarn build   # the public demo
+yarn build:demo                   # PUBLIC_SOURCE=replay: the public demo (cubesat.miksoft.pro)
+yarn typecheck                    # tsc --noEmit; CI runs it too
 ```
 
 There is no `composer`, no `php spark`, no `docker compose`, and no database to migrate. The
@@ -185,13 +192,15 @@ REST, or replays a file.
 
 ## Where the work stands
 
-[`docs/dashboard-plan.md`](docs/dashboard-plan.md) is the tracker. Stages 3 and 4 are done: the
-contract, the source layer, the widget rewrite, and the removal of PHP. What is left is Stage 5 (the
-Python dashboard service, which lives in `cubesat-sim`), Stage 6 (the mission timeline), Stage 7
-(exporting a real mission to replace the placeholder recording) and Stage 8 (the USB receiver).
+[`docs/dashboard-plan.md`](docs/dashboard-plan.md) is the plan and [`ROADMAP.md`](ROADMAP.md) the
+tracker. Stages 0–5 are done: the contract, the source layer, the widget rewrite, the removal of
+PHP, and the satellite's own dashboard service (in `cubesat-sim`). Stage 6 (the mission timeline) is
+built and awaiting a hands-on run; what is left is Stage 7 (exporting a real mission to replace the
+placeholder recording) and Stage 8 (the USB receiver).
 
 **The bundled recording is a placeholder.** `client/scripts/make-placeholder-recording.mjs` generates
 it, and it is meant to be thrown away: the demo is supposed to replay a real walk exported from the
-satellite. Nothing has run on the Raspberry Pi yet, so there is nothing to bundle. It does reproduce
+satellite. The stack has run on the Pi, but only `FLIGHT` records and no walk has been recorded
+yet, so there is nothing real to bundle. It does reproduce
 the awkward parts on purpose — a withheld `yaw` for the first third, `uv_index` null throughout, a
 fix that drops and leaves the coordinates stale — because those are what the widgets have to handle.

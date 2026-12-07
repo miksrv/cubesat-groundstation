@@ -98,8 +98,8 @@ The centre of the whole rework. Nothing in Stage 5 may start before this is sett
 - **Attitude bypasses Redux.** 2 Hz through a dispatch and a re-render of a three.js scene will
   stutter; the quaternion goes to a ref and the scene updates imperatively, with slerp between
   samples for smoothness the sensor cadence cannot provide
-- `getWeather` must degrade visibly: it calls an absolute external URL, which has no internet in
-  `EXPO` and no network at all in `FLIGHT`
+- `getWeather` must degrade visibly: it calls an absolute external URL, which has no internet on
+  `GROUND`'s fallback access point and no network at all in `FLIGHT`
 
 **Done when:** every widget renders against `StaticSource` with no backend running anywhere.
 
@@ -210,9 +210,9 @@ can only fail.
 **Two additions since this was written.** The export has to carry the mission's `radio_log` rows
 (2026-08-29: the Radio Link Log widget replays them, and the client-side loader already accepts
 them) and its photographs — `{mission, telemetry, attitude}` is the whole body today, while frames
-live under `photos/<mission_id>/` and are listed separately. And since 2026-09-01 only `FLIGHT` and
-`DIAG` record, so the mission to export is a trip or a rehearsal of one; a demonstration leaves
-nothing to export, which is deliberate.
+live under `photos/<mission_id>/` and are listed separately. And only `FLIGHT` records (since
+2026-09-01, with `DIAG` and its `diag.db` since removed), so the mission to export is a trip; a
+session in `GROUND` leaves nothing to export, which is deliberate.
 
 - Export a real walk through Stage 5's endpoint, commit the JSON with the build
 - The demo replays something the satellite actually measured rather than a generator's idea of it,
@@ -246,7 +246,8 @@ Stage 3 ──┬── Stage 4      │        (contract first — this is the 
 
 ## Noted, not scheduled
 
-**ADCS runs at 10 Hz in `DIAG`.** `cadence_scale: 0.2` against a 0.5 s interval, on a bus clamped to
+**ADCS ran at 10 Hz in `DIAG`** — moot since the satellite removed `DIAG`; kept for the record.
+`cadence_scale: 0.2` against a 0.5 s interval, on a bus clamped to
 10 kHz where a single read costs tens of milliseconds and four processes share an advisory lock.
 This is true today and has nothing to do with the dashboard. Stage 1's cap keeps it out of the
 database; whether it belongs on the bus at all is a separate question.

@@ -34,7 +34,7 @@ cases are and why the boundary between the two repositories falls where it does.
 
 | # | Case | Runs on | Data from |
 |---|---|---|---|
-| 1 | Live dashboard in `DEMO` / `EXPO` | the satellite | its MQTT bus and SQLite |
+| 1 | Live dashboard in `GROUND` | the satellite | its MQTT bus and SQLite |
 | 2 | Mission archive: load a mission, play its timeline | the satellite | its SQLite |
 | 3 | Public demo, always reachable | ordinary static hosting | itself — no backend at all |
 | 4 | Ground receiver: a Heltec V4 on USB *(later)* | a laptop | a serial link and its own SQLite |
@@ -48,7 +48,7 @@ By the bundler, at build time:
 
 ```bash
 yarn build                         # PUBLIC_SOURCE defaults to live — the satellite
-PUBLIC_SOURCE=replay yarn build    # the public demo: a recorded mission, no backend
+yarn build:demo                    # PUBLIC_SOURCE=replay: the public demo, a recorded mission, no backend
 ```
 
 `#active-source` is an alias resolved in `rsbuild.config.ts` to either `active.live.ts` or
@@ -61,6 +61,7 @@ would ship both — and, worse, would let a widget depend on which one is runnin
 | `PUBLIC_SOURCE` | `live` | `live` or `replay` |
 | `PUBLIC_BROKER_URL` | `ws://<this host>:9001` | mosquitto's WebSocket listener |
 | `PUBLIC_API_BASE` | `/api` | the dashboard service's read-only REST |
+| `DASHBOARD_URL` | `http://localhost:${DASHBOARD_PORT:-80}` | `yarn dev` only: where `/api` is proxied — the satellite's dashboard service, e.g. `http://cubesat.local` |
 
 **The browser talks to the broker directly.** mosquitto carries a WebSocket listener and the
 satellite's `cubesat-dashboard` service serves this page; there is no MQTT-to-WebSocket bridge to
@@ -181,10 +182,18 @@ is the cheapest possible proof that the abstraction holds.
 
 ## Deployment
 
-**The public demo** is built with `PUBLIC_SOURCE=replay` and mirrored to ordinary hosting by
-`.github/workflows/deploy.yml`. It must work with no rewrite rules, which holds while there is no
-`react-router`; if addressable mission URLs are ever wanted, hash routing is the only option that
-keeps it true.
+**The public demo** lives at **https://cubesat.miksoft.pro/**. It is built with `yarn build:demo`
+(`PUBLIC_SOURCE=replay`) and mirrored over FTPS to that domain's document root on Apache shared
+hosting by `.github/workflows/deploy.yml` (manual trigger; secrets `FTP_HOSTNAME`, `FTP_USERNAME`,
+`FTP_PASSWORD`). The bundle replays a recording compiled into it: it carries no MQTT client, opens
+no connection and makes no request to any satellite — the console answers the queries from the
+recording and refuses commands with "this is a recording". Assets are referenced from `/`, so it
+must be served from a domain root. It works with no rewrite rules, which holds while there is no
+`react-router`; `client/deploy/demo/.htaccess` (copied into the demo build only) still adds the SPA
+fallback and cache headers. Third-party requests it does make: Carto map tiles, Google Fonts, and
+the glyph data drei's `Text` loads from jsDelivr.
+
+To build it locally and look: `cd client && yarn build:demo && npx serve dist` (any static server).
 
 **The satellite's copy** is not deployed from here. `client/dist`, built with `PUBLIC_SOURCE=live`,
 is copied onto the Pi and served by the `cubesat-dashboard` service from `CUBESAT_DASHBOARD_ROOT`.

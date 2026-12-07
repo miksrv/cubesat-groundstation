@@ -42,7 +42,7 @@ in the dialog and are Stage 7's, for the reason below.
 **Stage 7 needs two things from the satellite before it is worth doing:** the export must carry the
 mission's photographs (it now carries `radio` as of 2026-09-01, but the body is still
 `{mission, telemetry, attitude, radio}` with frames listed separately), and it needs a real walk to
-export — only `FLIGHT` and `DIAG` record now, so a demonstration leaves nothing to bundle.
+export — only `FLIGHT` records now, so a session in `GROUND` leaves nothing to bundle.
 
 ---
 
@@ -69,7 +69,7 @@ plane. **Nothing here has been confirmed against the real chip yet** — the bun
 synthetic, so the check exists precisely to speak up when a real walk finally arrives.
 
 **`Mission Status` says NOMINAL for a satellite that is not on a mission — found 2026-09-02.** The
-satellite was switched from `DEMO` back to `HOSTED` with the page left open; the headline stayed
+satellite was switched from `DEMO` back to `HOSTED` (both since folded into `GROUND`) with the page left open; the headline stayed
 `NOMINAL` while the satellite sat in `STANDBY`. Nothing is stale here, and that is the point: the
 page is receiving live `obc_status` every 30 s and classifying it correctly. `getMissionStatus`
 (`client/src/utils/subsystemStatus.ts`) is a three-level *health verdict* — `CRITICAL` for
@@ -88,7 +88,7 @@ there. If it does not, that is a second and separate defect.
 
 **The same session exposed the condition underneath it: the page outlives its own service.** A
 browser takes live data from mosquitto's WebSocket listener, which runs in every profile, while
-`cubesat-dashboard` is stopped by the profile it is not named in. So after leaving `DEMO` an open
+`cubesat-dashboard` is stopped by the profile it is not named in. So after leaving `GROUND` an open
 page keeps updating from MQTT with every HTTP route behind it gone, and it says nothing about that:
 
 - Live widgets keep working, the camera included — a frame arrives as base64 inside the retained
@@ -157,18 +157,19 @@ on is a *walk* rather than a working satellite. See the note under Stage 6 above
 must carry first.
 
 **Commands are unrestricted by design, for now — with one exception.** The dashboard publishes onto
-`cubesat/command` exactly as the radio does — one vocabulary, whatever the channel. In `EXPO` the
-satellite is its own access point in a public room, so a visitor can send `set_profile HOSTED` and
-end the demonstration by taking the access point down. The ground vocabulary has no `poweroff`, so
+`cubesat/command` exactly as the radio does — one vocabulary, whatever the channel. When `GROUND`
+falls back to its own access point the satellite may be in a public room, so a visitor can send
+`set_profile flight` or `reboot` and end the session by taking the access point down. The ground vocabulary has no `poweroff`, so
 the worst case is a nuisance. If it becomes one in a real room, the fix is a per-profile command
 allowlist enforced on the satellite, not a change to the broker ACL — that file cannot see which
 profile is active.
 
 The exception is `delete_mission`, added 2026-09-02, because erasing somebody's recorded flight is
-not a nuisance. DHS refuses it outright in `EXPO`, and it deliberately has **no compact spelling**
+not a nuisance. DHS refuses it outright while the access point is up (or the network mode is
+unknown) — the archive dialog mirrors that by disabling DELETE with the reason — and it deliberately has **no compact spelling**
 on the satellite, so it is in neither the radio vocabulary nor this console's mirror of it — the
 archive dialog is the only thing here that sends it. When the general fence is built, the
-profile-shaped half of that is what it should look like.
+network-shaped half of that is what it should look like.
 
 **There is no end-to-end test.** The Cypress spec went with the PHP backend: it stubbed
 `/api/cubesat/*` endpoints that no longer exist and asserted on widgets that were rewritten, so it
@@ -184,6 +185,6 @@ the camera, the timeline, and the 2026-09-01 replay work — has been written an
 The next deploy is where they meet it.
 
 **The chart line should break on a gap in the data.** The last open item from the 2026-08-31 run: a
-recorder that stops in `HOSTED` and resumes on the next active profile leaves a hole, and a line
+recorder that stops when `FLIGHT` is left and resumes on the next trip leaves a hole, and a line
 drawn straight through it invents a trend. Worth doing whichever source answered `/api/telemetry` —
 gaps happen *within* a mission too.

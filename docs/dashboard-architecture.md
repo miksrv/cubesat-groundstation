@@ -13,7 +13,7 @@ interface with several data sources behind a single seam**. No PHP and no MySQL 
 
 | # | Case | Runs on | Data comes from |
 |---|---|---|---|
-| 1 | Live dashboard in `DEMO` / `EXPO` | the satellite | the satellite's own MQTT bus and SQLite |
+| 1 | Live dashboard in `GROUND` | the satellite | the satellite's own MQTT bus and SQLite |
 | 2 | Mission archive: list the missions, replay one, delete one | the satellite | the satellite's SQLite, and `delete_mission` on its command bus |
 | 3 | Public demo, always reachable on the internet | ordinary static hosting | itself — no backend at all |
 | 4 | Ground receiver: a Heltec V4 on USB (future) | a laptop | a local serial link and its own SQLite |
@@ -22,8 +22,11 @@ They draw the same map, the same 3D attitude, the same charts, the same photogra
 only in where the numbers come from. That is the whole architecture: **the UI must not know which
 case it is in.**
 
-The seam already exists — `client/src/features/telemetry/telemetryAPI.ts`, 56 lines with a single
-`baseUrl`. Every widget already goes through it and none of them knows about transport.
+The seam is `client/src/features/telemetry/source.ts` — the `TelemetrySource` interface — with
+`sources/live.ts` (MQTT over WebSockets plus the dashboard's read-only REST) and
+`sources/replay.ts` (a bundled recording) behind it, one of the two chosen at build time through the
+`#active-source` alias. Every widget is fed from `Dashboard.tsx` and none of them knows about
+transport. (Before Stage 3 the seam was an RTK Query `telemetryAPI.ts` over the PHP API.)
 
 ---
 
@@ -86,14 +89,18 @@ expensive to retrofit:
    version breaks every time somebody edits the live one, and nobody notices until it is deployed.
 2. **The static build must work on a host with no rewrite rules.** This holds today: there is no
    `react-router` in the dependencies and the SPA is a single page. If case 2 wants addressable
-   mission URLs, hash routing is the only option that keeps this true.
+   mission URLs, hash routing is the only option that keeps this true. (The demo host gets an SPA
+   fallback anyway — `client/deploy/demo/.htaccess` — so a stale deep link lands on the page.)
 3. **The satellite defines the contract, not the emulator.** Real data is born on the Pi; the
-   payload schemas are in `cubesat-sim/README.md` and the columns in `dhs/schema.py`. Today
-   `types.ts` describes the shape of the PHP API, which is about to stop existing — redefining it
-   from the satellite is what stops the emulator being faithful to something imaginary.
-4. **Anything reaching outside must degrade visibly.** `getWeather` currently calls
-   `https://api.meteo.miksoft.pro/current`. That works on hosting and fails in `EXPO`, which is its
-   own access point with no internet, and in `FLIGHT`, which has no network at all.
+   payload schemas are in `cubesat-sim/README.md` and the columns in `dhs/schema.py`, and
+   `types.ts` is redefined from them (it once described the PHP API) — which is what stops the
+   emulator being faithful to something imaginary.
+4. **Anything reaching outside must degrade visibly.** `features/weather/useWeather.ts` calls
+   `https://api.meteo.miksoft.pro/current` (the widget is currently not on the page). That works on
+   hosting and fails when `GROUND` has fallen back to its own access point, which has no internet,
+   and in `FLIGHT`, which has no network at all. The same holds for the map tiles (Carto), the
+   web fonts (Google Fonts) and the 3D labels' glyph data (troika's default CDN), which the page
+   also fetches from third parties.
 
 **A recorded mission makes a better demo than a generator.** Case 3 is case 2 with a static JSON
 file instead of a REST endpoint: export a real walk — track, attitude, photographs — and the public
