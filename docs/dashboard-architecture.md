@@ -28,6 +28,41 @@ The seam is `client/src/features/telemetry/source.ts` — the `TelemetrySource` 
 `#active-source` alias. Every widget is fed from `Dashboard.tsx` and none of them knows about
 transport. (Before Stage 3 the seam was an RTK Query `telemetryAPI.ts` over the PHP API.)
 
+One thing only case 1 has: **live camera video** (2026-12-06). The live source declares
+`capabilities.liveVideoUrl` (`/api/video`, an MJPEG stream the satellite's dashboard service passes
+through from PAYLOAD), and the Onboard Camera widget offers a LIVE button only while
+`payload_status.live_video.permitted` is true. The satellite decides; the page follows: the session
+countdown ends where the satellite's `max_session_sec` does, a withdrawn permission ends the view at
+once, and a hidden page stops it so a locked phone does not hold the camera. The LIVE view can go
+full screen; that enlarges the same `<img>`, never opens a second stream.
+
+**Two layouts** (2026-12-06). The satellite *now* and a *trip* get different pages, and
+`Dashboard.tsx` is the only place that chooses: the trip layout is used while a mission replays off
+the timeline and for the bundled demo recording (`source.kind === 'replay'`). It leads with the
+Mission Track map (the route, the part the playhead has reached, and each photograph pinned where a
+GNSS fix within 30 s vouches for it, `features/timeline/photoPositions.ts`), then the camera,
+attitude, charts, the power/ADCS/payload cards, events and the radio log. Nothing that commands, and
+nothing that only describes the present (Wi-Fi, bus monitor, flight recorder), is on it. Widgets
+still do not know which case they are in; only the page arrangement does.
+
+The live layout: status bar (mission state, six subsystem lights, link, and the network the
+satellite is on: SSID or its own AP, fallback marked, and the address to open), then 3D view, Ground
+Station Link map (with a zoom that follows the GNSS speed:
+street level standing still, wider when moving, with hysteresis against receiver noise; a zoom by
+hand is kept until AUTO ZOOM is pressed), and a larger camera; the four subsystem
+cards (each carrying its own thermometer); six charts; Mission Events with an All/Alerts filter;
+radio log and flight recorder; console and quick commands (labelled pairs: data, beacon, state,
+profile, with the current beacon and profile marked, and REBOOT alone on the last row); and a last row with the raw telemetry
+stream, the MQTT bus monitor and the Orbit & Ground Track globe. Orbit Info is hidden, not deleted.
+
+**Every card in a row is as tall as the tallest, with no band of empty card under its content.**
+One card sets the row's height by its content; the others grow one part of themselves (a log, a
+list, a picture, a chart grid) into the space left. That is two mixins in `styles/_mixins.scss`:
+`fill-card` on the card, `fill-rest` on the part that grows. `fill-rest` carries `contain: size`,
+which keeps a growing part out of the row's height, so a long log scrolls instead of stretching the
+row. Chart tooltips are appended to the page body for the same reason cards clip: inside a card
+they were cut off on the top row. A new widget follows the same rule, and is checked against it on the page, not only in tests.
+
 ---
 
 ## Where each piece lives
@@ -71,6 +106,28 @@ the SD card to produce a few megabytes of static files. `cubesat-sim` already de
 `/var/lib/cubesat/` for the dashboard build, and the service serves it from
 `CUBESAT_DASHBOARD_ROOT`.
 
+Since 2026-12-06 the artifact is a release asset (`dashboard-live.tar.gz`, built by this repository's
+`release.yml`), and `cubesat-sim/scripts/deploy-dashboard.sh <tag|latest>` installs it. The wire
+between the two is pinned the same way from the other side: `cubesat-sim` attaches `contract.json`
+(JSON Schema for every topic, the REST rows and the command vocabulary) to its releases and serves it
+at `/api/contract`; this repository's tests check its decoders and console against a vendored copy,
+and the live page compares versions on connect.
+
+**The Ground Station Link map draws the link to the person watching.** The live page asks the
+browser for its position (`features/location/useOperatorLocation.ts`) and draws the dashed link from
+the satellite to it, with the distance. The position stays in the tab: it is not published, sent or
+stored. Orenburg is the default, and stays when the browser will not answer; the legend says why.
+Browsers answer only on HTTPS or localhost, so on the satellite's own plain-HTTP page the reason is
+"location needs HTTPS". The public demo never asks: it keeps Orenburg and flies the satellite along
+the simulated orbit in the middle row, labelled `SIMULATED ORBIT`. No real address is in any default.
+
+**The console prints what became of each command** (contract 1.3.0). The live source stamps a
+`request_id` on every command it sends; each handler on the satellite answers on
+`cubesat/command/result` (`accepted`, `done`, `refused`, `failed`, one sentence), and the console
+prints that as a `↳` line under the command, coloured by outcome. A command with no answer in 15 s,
+or no outcome 90 s after `accepted`, gets a "no answer" line instead. Answers to commands from a
+phone or the CLI are printed too: the console is the satellite's log, not this tab's.
+
 ### HOSTD starts it, never OBC
 
 `OBC` has no privileges and never touches systemd — that split is structural in `cubesat-sim`.
@@ -98,7 +155,7 @@ expensive to retrofit:
 4. **Anything reaching outside must degrade visibly.** `features/weather/useWeather.ts` calls
    `https://api.meteo.miksoft.pro/current` (the widget is currently not on the page). That works on
    hosting and fails when `GROUND` has fallen back to its own access point, which has no internet,
-   and in `FLIGHT`, which has no network at all. The same holds for the map tiles (Carto), the
+   and in `FLIGHT`, which has no network at all. The same holds for the map tiles (Esri), the
    web fonts (Google Fonts) and the 3D labels' glyph data (troika's default CDN), which the page
    also fetches from third parties.
 
