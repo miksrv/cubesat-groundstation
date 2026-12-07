@@ -22,7 +22,7 @@ const mission: MissionSummary = {
 }
 
 /** On the house network: the case where the satellite would allow a delete. */
-const homeNetwork: HostNetwork = { mode: 'client', ssid: 'home', clients: null, fallback: false }
+const homeNetwork: HostNetwork = { mode: 'client', ssid: 'home', clients: null, fallback: false, address: null }
 
 const open = (overrides: Partial<React.ComponentProps<typeof MissionArchiveDialog>> = {}) => {
     const props = {
@@ -124,7 +124,7 @@ describe('MissionArchiveDialog', () => {
         // The satellite refuses a delete with its AP up — fallback or not —
         // since anybody who joins it can reach the bus. Mirrored here so the
         // button says so before it is pressed.
-        const props = open({ network: { mode: 'ap', ssid: 'CubeSat', clients: 2, fallback: true } })
+        const props = open({ network: { mode: 'ap', ssid: 'CubeSat', clients: 2, fallback: true, address: null } })
         const button = screen.getByText('DELETE')
         expect(button).toBeDisabled()
         expect(screen.getByText(/own access point/)).toBeInTheDocument()

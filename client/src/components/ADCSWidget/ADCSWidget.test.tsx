@@ -71,6 +71,17 @@ describe('ADCSWidget', () => {
         expect(screen.getByText('not started by MAINTENANCE')).toBeInTheDocument()
     })
 
+    it('shows the IMU die temperature', () => {
+        render(
+            <ADCSWidget
+                adcs={{ ...mockAdcs, imuTemp: 34.5 }}
+                obc={null}
+                isLoading={false}
+            />
+        )
+        expect(screen.getByText('34.5°C')).toBeInTheDocument()
+    })
+
     it('shows skeleton when loading with no data', () => {
         const { container } = render(
             <ADCSWidget

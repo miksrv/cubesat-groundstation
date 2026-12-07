@@ -12,6 +12,7 @@ import type {
     AttitudeSample,
     Command,
     CommandEcho,
+    CommandResult,
     LiveState,
     MissionDetail,
     MissionSummary,
@@ -65,6 +66,7 @@ export class FakeSource implements TelemetrySource {
     private readonly photoRefusalListeners = new Set<(refusal: PhotoRefusal) => void>()
     private readonly radioListeners = new Set<(event: RadioEvent) => void>()
     private readonly commandListeners = new Set<(echo: CommandEcho) => void>()
+    private readonly resultListeners = new Set<(result: CommandResult) => void>()
     private readonly snapshotListeners = new Set<(snapshot: TelemetrySnapshot) => void>()
     private readonly deleteListeners = new Set<(missionId: number) => void>()
 
@@ -116,6 +118,13 @@ export class FakeSource implements TelemetrySource {
         this.commandListeners.add(listener)
         return () => {
             this.commandListeners.delete(listener)
+        }
+    }
+
+    public subscribeCommandResults(listener: (result: CommandResult) => void): () => void {
+        this.resultListeners.add(listener)
+        return () => {
+            this.resultListeners.delete(listener)
         }
     }
 
@@ -242,6 +251,10 @@ export class FakeSource implements TelemetrySource {
     }
 
     /** A command crossing `cubesat/command` — this page's, or anybody's. */
+    public emitResult(result: CommandResult): void {
+        this.resultListeners.forEach((listener) => listener(result))
+    }
+
     public emitCommand(echo: CommandEcho): void {
         this.commandListeners.forEach((listener) => listener(echo))
     }

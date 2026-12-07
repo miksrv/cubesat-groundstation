@@ -1,0 +1,2645 @@
+{
+  "contract_version": "1.3.0",
+  "satellite_version": "0.1.0",
+  "topics": {
+    "command": {
+      "topic": "cubesat/command",
+      "retained": false,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "command": {
+            "enum": [
+              "set_profile",
+              "safe_mode",
+              "recover",
+              "restart_service",
+              "reboot",
+              "take_photo",
+              "set_comms_config",
+              "ping",
+              "get_position",
+              "get_system",
+              "get_environment",
+              "get_mission",
+              "get_telemetry",
+              "delete_mission"
+            ]
+          },
+          "params": {
+            "type": "object"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "command"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "command_result": {
+      "topic": "cubesat/command/result",
+      "retained": false,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "timestamp": {
+            "type": "number"
+          },
+          "request_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "command": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "accepted",
+              "done",
+              "refused",
+              "failed"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason_code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "timestamp",
+          "request_id",
+          "command",
+          "service",
+          "status",
+          "message",
+          "reason_code"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "host_status": {
+      "topic": "cubesat/host/status",
+      "retained": true,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "timestamp": {
+            "type": "number"
+          },
+          "profile": {
+            "enum": [
+              "GROUND",
+              "FLIGHT",
+              "MAINTENANCE",
+              null
+            ]
+          },
+          "profile_requested": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ttl_expires_at": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "units": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "network": {
+            "type": "object",
+            "properties": {
+              "mode": {
+                "enum": [
+                  "client",
+                  "ap",
+                  "off",
+                  "unknown"
+                ]
+              },
+              "ssid": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "clients": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "fallback": {
+                "type": "boolean"
+              },
+              "address": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "mode",
+              "ssid",
+              "clients",
+              "fallback",
+              "address"
+            ],
+            "additionalProperties": false
+          },
+          "governor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "boot": {
+            "type": "boolean"
+          },
+          "previous": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "profile": {
+                "type": "string"
+              },
+              "written_at": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "ttl_expires_at": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "mission_label": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "resume_count": {
+                "type": "integer"
+              },
+              "ended_by": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "profile",
+              "written_at",
+              "ttl_expires_at",
+              "mission_label",
+              "resume_count",
+              "ended_by"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "timestamp",
+          "profile",
+          "profile_requested",
+          "ttl_expires_at",
+          "units",
+          "network",
+          "governor",
+          "errors",
+          "boot",
+          "previous"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "obc_status": {
+      "topic": "cubesat/obc/status",
+      "retained": true,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "timestamp": {
+            "type": "number"
+          },
+          "status": {
+            "enum": [
+              "BOOT",
+              "STANDBY",
+              "DEPLOY",
+              "NOMINAL",
+              "LOW_POWER",
+              "SAFE",
+              "CRITICAL"
+            ]
+          },
+          "profile": {
+            "enum": [
+              "GROUND",
+              "FLIGHT",
+              "MAINTENANCE",
+              null
+            ]
+          },
+          "cadence_scale": {
+            "type": "number"
+          },
+          "persistence": {
+            "enum": [
+              "none",
+              "mission_db"
+            ]
+          },
+          "mission_label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mission_start_reason": {
+            "enum": [
+              "command",
+              "resume"
+            ]
+          },
+          "subsystems": {
+            "type": "object",
+            "properties": {
+              "watched": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "lost": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "watched",
+              "lost"
+            ],
+            "additionalProperties": false
+          },
+          "boot": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "at": {
+                "type": "number"
+              },
+              "previous": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "resumed": {
+                "type": "boolean"
+              },
+              "reason": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "at",
+              "previous",
+              "resumed",
+              "reason"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "timestamp",
+          "status",
+          "profile",
+          "cadence_scale",
+          "persistence",
+          "mission_label",
+          "mission_start_reason",
+          "subsystems",
+          "boot"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "eps_status": {
+      "topic": "cubesat/eps/status",
+      "retained": true,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "timestamp": {
+            "type": "number"
+          },
+          "voltage": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "voltage_median": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "battery_percent": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "gauge_percent": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "external_power": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "voltage_rate": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "charge_rate": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "time_to_empty_sec": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "time_to_full_sec": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "timestamp",
+          "voltage",
+          "voltage_median",
+          "battery_percent",
+          "gauge_percent",
+          "external_power",
+          "voltage_rate",
+          "charge_rate",
+          "time_to_empty_sec",
+          "time_to_full_sec"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "adcs_status": {
+      "topic": "cubesat/adcs/status",
+      "retained": false,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "timestamp": {
+            "type": "number"
+          },
+          "roll": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "pitch": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "yaw": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "quaternion": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "w": {
+                "type": "number"
+              },
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "z": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "w",
+              "x",
+              "y",
+              "z"
+            ],
+            "additionalProperties": false
+          },
+          "calib_status": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "sys": {
+                "type": "integer"
+              },
+              "gyro": {
+                "type": "integer"
+              },
+              "accel": {
+                "type": "integer"
+              },
+              "mag": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "sys",
+              "gyro",
+              "accel",
+              "mag"
+            ],
+            "additionalProperties": false
+          },
+          "imu_temp": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "accel_g": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "z": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "z"
+            ],
+            "additionalProperties": false
+          },
+          "gyro_dps": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "z": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "z"
+            ],
+            "additionalProperties": false
+          },
+          "gnss": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "lat": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "lon": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "alt": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "speed": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "fix": {
+                "type": "boolean"
+              },
+              "satellites": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "lat",
+              "lon",
+              "alt",
+              "speed",
+              "fix",
+              "satellites"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "timestamp",
+          "roll",
+          "pitch",
+          "yaw",
+          "quaternion",
+          "calib_status",
+          "imu_temp",
+          "accel_g",
+          "gyro_dps",
+          "gnss"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "payload_status": {
+      "topic": "cubesat/payload/status",
+      "retained": true,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "timestamp": {
+            "type": "number"
+          },
+          "sensor": {
+            "type": "object",
+            "properties": {
+              "device": {
+                "type": "string"
+              },
+              "present": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "readings": {
+                "type": "integer"
+              },
+              "last_read": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "device",
+              "present",
+              "readings",
+              "last_read"
+            ],
+            "additionalProperties": false
+          },
+          "camera": {
+            "type": "object",
+            "properties": {
+              "device": {
+                "type": "string"
+              },
+              "present": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "device",
+              "present"
+            ],
+            "additionalProperties": false
+          },
+          "storage": {
+            "type": "object",
+            "properties": {
+              "free_mb": {
+                "type": "number"
+              },
+              "min_free_mb": {
+                "type": "number"
+              },
+              "blocked": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "free_mb",
+              "min_free_mb",
+              "blocked"
+            ],
+            "additionalProperties": false
+          },
+          "photo_dir": {
+            "type": "string"
+          },
+          "mission_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "mission_photos": {
+            "type": "object",
+            "properties": {
+              "active": {
+                "type": "boolean"
+              },
+              "frames": {
+                "type": "integer"
+              },
+              "interval_sec": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "reason": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "active",
+              "frames",
+              "interval_sec",
+              "reason"
+            ],
+            "additionalProperties": false
+          },
+          "live_video": {
+            "type": "object",
+            "properties": {
+              "permitted": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "active": {
+                "type": "boolean"
+              },
+              "viewers": {
+                "type": "integer"
+              },
+              "max_session_sec": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "permitted",
+              "active",
+              "viewers",
+              "max_session_sec"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "timestamp",
+          "sensor",
+          "camera",
+          "storage",
+          "photo_dir",
+          "mission_id",
+          "mission_photos",
+          "live_video"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "payload_data": {
+      "topic": "cubesat/payload/data",
+      "retained": false,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "timestamp": {
+            "type": "number"
+          },
+          "temperature": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "humidity": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "pressure": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "light": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "uv_index": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "uv_raw": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "timestamp",
+          "temperature",
+          "humidity",
+          "pressure",
+          "light",
+          "uv_index",
+          "uv_raw"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "payload_photo": {
+      "topic": "cubesat/payload/photo",
+      "retained": true,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "timestamp": {
+                "type": "number"
+              },
+              "status": {
+                "enum": [
+                  "SUCCESS"
+                ]
+              },
+              "kind": {
+                "enum": [
+                  "photo",
+                  "mission_frame"
+                ]
+              },
+              "request_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "file": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              },
+              "size_bytes": {
+                "type": "integer"
+              },
+              "mission_id": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "sequence": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "overlay": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "captured_at": {
+                    "type": "string"
+                  },
+                  "file": {
+                    "type": "string"
+                  },
+                  "width": {
+                    "type": "integer"
+                  },
+                  "height": {
+                    "type": "integer"
+                  },
+                  "mission_id": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "mission_state": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "position": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "lat": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "lon": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "alt": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "speed": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "fix": {
+                        "type": "boolean"
+                      },
+                      "satellites": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "at": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "lat",
+                      "lon",
+                      "alt",
+                      "speed",
+                      "fix",
+                      "satellites",
+                      "at"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "timestamp": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "captured_at",
+                  "file",
+                  "width",
+                  "height",
+                  "mission_id",
+                  "mission_state",
+                  "position",
+                  "timestamp"
+                ],
+                "additionalProperties": false
+              },
+              "photo_base64": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "timestamp",
+              "status",
+              "kind",
+              "file",
+              "path",
+              "size_bytes",
+              "mission_id",
+              "sequence",
+              "overlay"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "timestamp": {
+                "type": "number"
+              },
+              "status": {
+                "enum": [
+                  "ERROR"
+                ]
+              },
+              "request_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "reason": {
+                "type": "string"
+              },
+              "reason_code": {
+                "enum": [
+                  "state",
+                  "nospace",
+                  "camera"
+                ]
+              }
+            },
+            "required": [
+              "timestamp",
+              "status",
+              "request_id",
+              "reason",
+              "reason_code"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "comms_status": {
+      "topic": "cubesat/comms/status",
+      "retained": true,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "timestamp": {
+            "type": "number"
+          },
+          "beacon_enabled": {
+            "type": "boolean"
+          },
+          "lora_listening": {
+            "type": "boolean"
+          },
+          "lora_enabled": {
+            "type": "boolean"
+          },
+          "command_channel": {
+            "type": "integer"
+          },
+          "last_uplink": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "radio": {
+            "type": "object",
+            "properties": {
+              "present": {
+                "type": "boolean"
+              },
+              "node": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "region": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "present",
+              "node",
+              "region"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "timestamp",
+          "beacon_enabled",
+          "lora_listening",
+          "lora_enabled",
+          "command_channel",
+          "last_uplink",
+          "radio"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "dhs_status": {
+      "topic": "cubesat/dhs/status",
+      "retained": true,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "timestamp": {
+            "type": "number"
+          },
+          "recording": {
+            "type": "boolean"
+          },
+          "database": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "db_size_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "rows": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "last_write": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "retention_days": {
+            "type": "integer"
+          },
+          "mission": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "label": {
+                "type": "string"
+              },
+              "rows": {
+                "type": "integer"
+              },
+              "started_at": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "label",
+              "rows",
+              "started_at"
+            ],
+            "additionalProperties": false
+          },
+          "attitude": {
+            "type": "object",
+            "properties": {
+              "written": {
+                "type": "integer"
+              },
+              "buffered": {
+                "type": "integer"
+              },
+              "min_interval_sec": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "written",
+              "buffered",
+              "min_interval_sec"
+            ],
+            "additionalProperties": false
+          },
+          "radio": {
+            "type": "object",
+            "properties": {
+              "written": {
+                "type": "integer"
+              },
+              "buffered": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "written",
+              "buffered"
+            ],
+            "additionalProperties": false
+          },
+          "photos": {
+            "type": "object",
+            "properties": {
+              "free_mb": {
+                "type": "number"
+              },
+              "min_free_mb": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "free_mb",
+              "min_free_mb"
+            ],
+            "additionalProperties": false
+          },
+          "last_delete": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "at": {
+                "type": "number"
+              },
+              "request_id": {
+                "type": "string"
+              },
+              "mission_id": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "ok": {
+                "type": "boolean"
+              },
+              "error": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "rows": {
+                "type": "integer"
+              },
+              "attitude": {
+                "type": "integer"
+              },
+              "radio": {
+                "type": "integer"
+              },
+              "photos": {
+                "type": "integer"
+              },
+              "bytes_reclaimed": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "at",
+              "request_id",
+              "mission_id",
+              "ok",
+              "error",
+              "rows",
+              "attitude",
+              "radio",
+              "photos",
+              "bytes_reclaimed"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "timestamp",
+          "recording",
+          "database",
+          "db_size_bytes",
+          "rows",
+          "last_write",
+          "retention_days",
+          "mission",
+          "attitude",
+          "radio",
+          "photos",
+          "last_delete"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "dhs_telemetry": {
+      "topic": "cubesat/dhs/telemetry",
+      "retained": true,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "timestamp": {
+            "type": "number"
+          },
+          "row": {
+            "type": "object",
+            "properties": {
+              "timestamp": {
+                "type": "string"
+              },
+              "mission_id": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "profile": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "obc_state": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "battery": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "gauge_percent": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "voltage": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "voltage_rate": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "charge_rate": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "external_power": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "roll": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "pitch": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "yaw": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "quat_w": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "quat_x": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "quat_y": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "quat_z": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "accel_x": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "accel_y": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "accel_z": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "gyro_x": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "gyro_y": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "gyro_z": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "calib_status": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "imu_temp": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "lat": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "lon": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "alt": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "speed": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "fix": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "satellites": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "temperature": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "humidity": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "pressure": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "light": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "uv_index": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "cpu_percent": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "ram_percent": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "disk_percent": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "swap_percent": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "uptime_seconds": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "cpu_temperature": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "timestamp",
+              "mission_id",
+              "profile",
+              "obc_state",
+              "battery",
+              "gauge_percent",
+              "voltage",
+              "voltage_rate",
+              "charge_rate",
+              "external_power",
+              "roll",
+              "pitch",
+              "yaw",
+              "quat_w",
+              "quat_x",
+              "quat_y",
+              "quat_z",
+              "accel_x",
+              "accel_y",
+              "accel_z",
+              "gyro_x",
+              "gyro_y",
+              "gyro_z",
+              "calib_status",
+              "imu_temp",
+              "lat",
+              "lon",
+              "alt",
+              "speed",
+              "fix",
+              "satellites",
+              "temperature",
+              "humidity",
+              "pressure",
+              "light",
+              "uv_index",
+              "cpu_percent",
+              "ram_percent",
+              "disk_percent",
+              "swap_percent",
+              "uptime_seconds",
+              "cpu_temperature"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "timestamp",
+          "row"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "comms_data": {
+      "topic": "cubesat/comms/data",
+      "retained": false,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "timestamp": {
+            "type": "number"
+          },
+          "request_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "profile": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "obc_state": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mission_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "eps": {
+            "type": "object"
+          },
+          "adcs": {
+            "type": "object"
+          },
+          "payload": {
+            "type": "object"
+          },
+          "system": {
+            "type": "object",
+            "properties": {
+              "cpu_percent": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "ram_percent": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "disk_percent": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "swap_percent": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "uptime_seconds": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "cpu_temperature": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "cpu_percent",
+              "ram_percent",
+              "disk_percent",
+              "swap_percent",
+              "uptime_seconds",
+              "cpu_temperature"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "timestamp",
+          "request_id",
+          "profile",
+          "obc_state",
+          "mission_id",
+          "eps",
+          "adcs",
+          "payload",
+          "system"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "comms_radio": {
+      "topic": "cubesat/comms/radio",
+      "retained": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "timestamp": {
+                "type": "number"
+              },
+              "direction": {
+                "enum": [
+                  "rx"
+                ]
+              },
+              "text": {
+                "type": "string"
+              },
+              "bytes": {
+                "type": "integer"
+              },
+              "sender": {
+                "type": "string"
+              },
+              "snr": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "rssi": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "hops": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "timestamp",
+              "direction",
+              "text",
+              "bytes",
+              "sender",
+              "snr",
+              "rssi",
+              "hops"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "timestamp": {
+                "type": "number"
+              },
+              "direction": {
+                "enum": [
+                  "tx"
+                ]
+              },
+              "kind": {
+                "enum": [
+                  "beacon",
+                  "ack",
+                  "down"
+                ]
+              },
+              "text": {
+                "type": "string"
+              },
+              "bytes": {
+                "type": "integer"
+              },
+              "sent": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "timestamp",
+              "direction",
+              "kind",
+              "text",
+              "bytes",
+              "sent"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "heartbeat": {
+      "topic": "cubesat/heartbeat",
+      "retained": false,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "timestamp": {
+            "type": "number"
+          },
+          "service": {
+            "type": "string"
+          },
+          "alive": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "timestamp",
+          "service",
+          "alive"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "enums": {
+    "profiles": [
+      "GROUND",
+      "FLIGHT",
+      "MAINTENANCE"
+    ],
+    "mission_states": [
+      "BOOT",
+      "STANDBY",
+      "DEPLOY",
+      "NOMINAL",
+      "LOW_POWER",
+      "SAFE",
+      "CRITICAL"
+    ],
+    "network_modes": [
+      "client",
+      "ap",
+      "off",
+      "unknown"
+    ],
+    "persistence": [
+      "none",
+      "mission_db"
+    ],
+    "end_reasons": [
+      "profile_change",
+      "shutdown",
+      "battery_critical",
+      "interrupted"
+    ],
+    "start_reasons": [
+      "command",
+      "resume"
+    ],
+    "command_results": [
+      "accepted",
+      "done",
+      "refused",
+      "failed"
+    ]
+  },
+  "commands": [
+    {
+      "command": "set_profile",
+      "handler": "OBC",
+      "params": {
+        "type": "object",
+        "properties": {
+          "profile": {
+            "enum": [
+              "GROUND",
+              "FLIGHT",
+              "MAINTENANCE"
+            ]
+          },
+          "ttl_minutes": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "mission_label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "profile"
+        ],
+        "additionalProperties": false
+      },
+      "query": false,
+      "radio": true,
+      "lines": [
+        {
+          "line": "profile ground",
+          "json": {
+            "command": "set_profile",
+            "params": {
+              "profile": "GROUND"
+            }
+          }
+        },
+        {
+          "line": "profile flight",
+          "json": {
+            "command": "set_profile",
+            "params": {
+              "profile": "FLIGHT"
+            }
+          }
+        },
+        {
+          "line": "profile maintenance",
+          "json": {
+            "command": "set_profile",
+            "params": {
+              "profile": "MAINTENANCE"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "command": "safe_mode",
+      "handler": "OBC",
+      "params": null,
+      "query": false,
+      "radio": true,
+      "lines": [
+        {
+          "line": "safe",
+          "json": {
+            "command": "safe_mode"
+          }
+        }
+      ]
+    },
+    {
+      "command": "recover",
+      "handler": "OBC",
+      "params": null,
+      "query": false,
+      "radio": true,
+      "lines": [
+        {
+          "line": "recover",
+          "json": {
+            "command": "recover"
+          }
+        }
+      ]
+    },
+    {
+      "command": "restart_service",
+      "handler": "OBC relays, HOSTD executes",
+      "params": {
+        "type": "object",
+        "properties": {
+          "service": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "service"
+        ],
+        "additionalProperties": false
+      },
+      "query": false,
+      "radio": true,
+      "lines": [
+        {
+          "line": "restart adcs",
+          "json": {
+            "command": "restart_service",
+            "params": {
+              "service": "adcs"
+            }
+          }
+        },
+        {
+          "line": "restart payload",
+          "json": {
+            "command": "restart_service",
+            "params": {
+              "service": "payload"
+            }
+          }
+        },
+        {
+          "line": "restart dhs",
+          "json": {
+            "command": "restart_service",
+            "params": {
+              "service": "dhs"
+            }
+          }
+        },
+        {
+          "line": "restart comms",
+          "json": {
+            "command": "restart_service",
+            "params": {
+              "service": "comms"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "command": "reboot",
+      "handler": "OBC asks HOSTD",
+      "params": null,
+      "query": false,
+      "radio": true,
+      "lines": [
+        {
+          "line": "reboot",
+          "json": {
+            "command": "reboot"
+          }
+        }
+      ]
+    },
+    {
+      "command": "take_photo",
+      "handler": "PAYLOAD",
+      "params": {
+        "type": "object",
+        "properties": {
+          "overlay": {
+            "type": "boolean"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "query": false,
+      "radio": true,
+      "lines": [
+        {
+          "line": "photo",
+          "json": {
+            "command": "take_photo"
+          }
+        }
+      ]
+    },
+    {
+      "command": "set_comms_config",
+      "handler": "COMMS",
+      "params": {
+        "type": "object",
+        "properties": {
+          "beacon_enabled": {
+            "type": "boolean"
+          },
+          "lora_enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "query": false,
+      "radio": true,
+      "lines": [
+        {
+          "line": "beacon on",
+          "json": {
+            "command": "set_comms_config",
+            "params": {
+              "beacon_enabled": true
+            }
+          }
+        },
+        {
+          "line": "beacon off",
+          "json": {
+            "command": "set_comms_config",
+            "params": {
+              "beacon_enabled": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "command": "ping",
+      "handler": "COMMS",
+      "params": null,
+      "query": true,
+      "radio": true,
+      "lines": [
+        {
+          "line": "ping",
+          "json": {
+            "command": "ping"
+          }
+        }
+      ]
+    },
+    {
+      "command": "get_position",
+      "handler": "COMMS",
+      "params": null,
+      "query": true,
+      "radio": true,
+      "lines": [
+        {
+          "line": "pos",
+          "json": {
+            "command": "get_position"
+          }
+        }
+      ]
+    },
+    {
+      "command": "get_system",
+      "handler": "COMMS",
+      "params": null,
+      "query": true,
+      "radio": true,
+      "lines": [
+        {
+          "line": "sys",
+          "json": {
+            "command": "get_system"
+          }
+        }
+      ]
+    },
+    {
+      "command": "get_environment",
+      "handler": "COMMS",
+      "params": null,
+      "query": true,
+      "radio": true,
+      "lines": [
+        {
+          "line": "env",
+          "json": {
+            "command": "get_environment"
+          }
+        }
+      ]
+    },
+    {
+      "command": "get_mission",
+      "handler": "COMMS",
+      "params": null,
+      "query": true,
+      "radio": true,
+      "lines": [
+        {
+          "line": "mission",
+          "json": {
+            "command": "get_mission"
+          }
+        }
+      ]
+    },
+    {
+      "command": "get_telemetry",
+      "handler": "COMMS",
+      "params": null,
+      "query": false,
+      "radio": false,
+      "lines": []
+    },
+    {
+      "command": "delete_mission",
+      "handler": "DHS",
+      "params": {
+        "type": "object",
+        "properties": {
+          "mission_id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "mission_id"
+        ],
+        "additionalProperties": false
+      },
+      "query": false,
+      "radio": false,
+      "lines": []
+    }
+  ],
+  "rest": {
+    "telemetry_row": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer"
+        },
+        "timestamp": {
+          "type": "string"
+        },
+        "mission_id": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "profile": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "obc_state": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "battery": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "gauge_percent": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "voltage": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "voltage_rate": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "charge_rate": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "external_power": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "roll": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "pitch": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "yaw": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "quat_w": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "quat_x": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "quat_y": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "quat_z": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "accel_x": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "accel_y": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "accel_z": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "gyro_x": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "gyro_y": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "gyro_z": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "calib_status": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "imu_temp": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "lat": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "lon": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "alt": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "speed": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "fix": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "satellites": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "temperature": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "humidity": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "pressure": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "light": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "uv_index": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "cpu_percent": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "ram_percent": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "disk_percent": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "swap_percent": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "uptime_seconds": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "cpu_temperature": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "raw_json": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "timestamp",
+        "mission_id",
+        "profile",
+        "obc_state",
+        "battery",
+        "gauge_percent",
+        "voltage",
+        "voltage_rate",
+        "charge_rate",
+        "external_power",
+        "roll",
+        "pitch",
+        "yaw",
+        "quat_w",
+        "quat_x",
+        "quat_y",
+        "quat_z",
+        "accel_x",
+        "accel_y",
+        "accel_z",
+        "gyro_x",
+        "gyro_y",
+        "gyro_z",
+        "calib_status",
+        "imu_temp",
+        "lat",
+        "lon",
+        "alt",
+        "speed",
+        "fix",
+        "satellites",
+        "temperature",
+        "humidity",
+        "pressure",
+        "light",
+        "uv_index",
+        "cpu_percent",
+        "ram_percent",
+        "disk_percent",
+        "swap_percent",
+        "uptime_seconds",
+        "cpu_temperature"
+      ],
+      "additionalProperties": false
+    },
+    "mission": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer"
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "profile": {
+          "type": "string"
+        },
+        "started_at": {
+          "type": "string"
+        },
+        "ended_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "end_reason": {
+          "enum": [
+            "profile_change",
+            "shutdown",
+            "battery_critical",
+            "interrupted",
+            null
+          ]
+        },
+        "rows": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "first_fix_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "distance_m": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "notes": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "purged_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "start_reason": {
+          "enum": [
+            "command",
+            "resume",
+            null
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "profile",
+        "started_at",
+        "ended_at",
+        "end_reason",
+        "rows",
+        "first_fix_at",
+        "distance_m",
+        "notes",
+        "purged_at",
+        "start_reason"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

@@ -1,7 +1,9 @@
+import { __mockMap } from '../../__mocks__/react-leaflet'
+import { simulateOrbit } from '../../features/orbit/simulate'
 import { mockAdcs, mockComms, mockHost } from '../../test-fixtures'
-import { render, screen } from '../../test-utils'
+import { act, fireEvent, render, screen } from '../../test-utils'
 
-import GroundStationLinkMap from './GroundStationLinkMap'
+import GroundStationLinkMap, { distanceMetres, formatDistance, zoomForSpeed } from './GroundStationLinkMap'
 
 import '@testing-library/jest-dom'
 
@@ -56,7 +58,8 @@ describe('GroundStationLinkMap', () => {
         expect(screen.getByText('answered')).toBeInTheDocument()
         expect(screen.getByText('!698204b0')).toBeInTheDocument()
         expect(screen.getByText('Beacon')).toBeInTheDocument()
-        expect(screen.getByText('Listening')).toBeInTheDocument()
+        expect(screen.getByText('Station')).toBeInTheDocument()
+        expect(screen.queryByText('Listening')).not.toBeInTheDocument()
     })
 
     it('names the mesh channel commands must arrive on', () => {
@@ -110,7 +113,6 @@ describe('GroundStationLinkMap', () => {
         // By label, not by value: `off` is also what the Wi-Fi row reads in
         // FLIGHT, and the two say entirely different things.
         expect(screen.getByText('Beacon').parentElement).toHaveTextContent('Beaconoff')
-        expect(screen.getByText('yes — answers commands')).toBeInTheDocument()
         expect(screen.queryByText('Transmitting')).not.toBeInTheDocument()
     })
 
@@ -124,7 +126,7 @@ describe('GroundStationLinkMap', () => {
                 comms={mockComms}
                 host={{
                     ...mockHost,
-                    network: { mode: 'ap', ssid: 'CubeSat', clients: 3, fallback: false }
+                    network: { mode: 'ap', ssid: 'CubeSat', clients: 3, fallback: false, address: null }
                 }}
                 isLoading={false}
             />
@@ -141,7 +143,7 @@ describe('GroundStationLinkMap', () => {
                 comms={mockComms}
                 host={{
                     ...mockHost,
-                    network: { mode: 'ap', ssid: 'CubeSat', clients: 1, fallback: true }
+                    network: { mode: 'ap', ssid: 'CubeSat', clients: 1, fallback: true, address: null }
                 }}
                 isLoading={false}
             />
@@ -172,5 +174,192 @@ describe('GroundStationLinkMap', () => {
             />
         )
         expect(container.querySelector('[data-testid="skeleton"]')).not.toBeInTheDocument()
+    })
+
+    it('shows the address to point a browser at', () => {
+        render(
+            <GroundStationLinkMap
+                adcs={mockAdcs}
+                comms={mockComms}
+                host={{
+                    ...mockHost,
+                    network: { mode: 'client', ssid: 'BP_GUEST', clients: null, fallback: false, address: '10.10.0.62' }
+                }}
+                isLoading={false}
+            />
+        )
+        expect(screen.getByText('10.10.0.62')).toBeInTheDocument()
+    })
+
+    it('draws no simulated orbit: the map is where the satellite is', () => {
+        render(
+            <GroundStationLinkMap
+                adcs={mockAdcs}
+                comms={mockComms}
+                host={mockHost}
+                isLoading={false}
+            />
+        )
+        expect(screen.queryByRole('button', { name: 'ORBIT (SIM)' })).not.toBeInTheDocument()
+        expect(screen.queryByText(/simulated/i)).not.toBeInTheDocument()
+    })
+})
+
+describe('zoomForSpeed', () => {
+    it('draws standing still close and moving wider', () => {
+        expect(zoomForSpeed(0)).toBe(17)
+        expect(zoomForSpeed(1.4)).toBe(16)
+        expect(zoomForSpeed(5)).toBe(15)
+        expect(zoomForSpeed(20)).toBe(13)
+        expect(zoomForSpeed(60)).toBe(11)
+        expect(zoomForSpeed(250)).toBe(8)
+    })
+
+    it('does not flicker on the noise of a receiver standing still', () => {
+        // 0.55 m/s is past the 0.5 edge, but not by the margin: still standing.
+        expect(zoomForSpeed(0.55, 17)).toBe(17)
+        expect(zoomForSpeed(0.7, 17)).toBe(16)
+        // And back: 0.45 is under the edge, but not clearly.
+        expect(zoomForSpeed(0.45, 16)).toBe(16)
+        expect(zoomForSpeed(0.3, 16)).toBe(17)
+    })
+
+    it('jumps straight to a far band when the speed is clearly there', () => {
+        expect(zoomForSpeed(30, 17)).toBe(13)
+        expect(zoomForSpeed(0, 8)).toBe(17)
+    })
+
+    it('starts from the speed alone when the map is at a zoom of its own', () => {
+        expect(zoomForSpeed(0, 3)).toBe(17)
+    })
+})
+
+describe('GroundStationLinkMap zoom', () => {
+    beforeEach(() => __mockMap.reset())
+
+    const at = (speed: number) => ({ ...mockAdcs, gnss: { ...mockAdcs.gnss, fix: true, speed } })
+
+    it('zooms in on a satellite standing still and out when it moves', () => {
+        const { rerender } = render(
+            <GroundStationLinkMap
+                adcs={at(0)}
+                comms={mockComms}
+                host={mockHost}
+                isLoading={false}
+            />
+        )
+        expect(__mockMap.zoom).toBe(17)
+        rerender(
+            <GroundStationLinkMap
+                adcs={at(20)}
+                comms={mockComms}
+                host={mockHost}
+                isLoading={false}
+            />
+        )
+        expect(__mockMap.zoom).toBe(13)
+    })
+
+    it('keeps a zoom made by hand, and gives the automatic one back on request', () => {
+        const { rerender } = render(
+            <GroundStationLinkMap
+                adcs={at(0)}
+                comms={mockComms}
+                host={mockHost}
+                isLoading={false}
+            />
+        )
+        expect(screen.queryByRole('button', { name: 'AUTO ZOOM' })).not.toBeInTheDocument()
+        // The user zooms out with the wheel.
+        act(() => {
+            __mockMap.fire('zoomstart')
+            __mockMap.zoom = 10
+            __mockMap.fire('zoomend')
+        })
+        rerender(
+            <GroundStationLinkMap
+                adcs={at(0.1)}
+                comms={mockComms}
+                host={mockHost}
+                isLoading={false}
+            />
+        )
+        // The map still follows the satellite, at the user's zoom.
+        expect(__mockMap.zoom).toBe(10)
+        expect(__mockMap.views[__mockMap.views.length - 1].zoom).toBe(10)
+        fireEvent.click(screen.getByRole('button', { name: 'AUTO ZOOM' }))
+        expect(__mockMap.zoom).toBe(17)
+        expect(screen.queryByRole('button', { name: 'AUTO ZOOM' })).not.toBeInTheDocument()
+    })
+
+    it('leaves the zoom alone with no fix, where the speed means nothing', () => {
+        render(
+            <GroundStationLinkMap
+                adcs={{ ...mockAdcs, gnss: { ...mockAdcs.gnss, fix: false, speed: 0 } }}
+                comms={mockComms}
+                host={mockHost}
+                isLoading={false}
+            />
+        )
+        expect(__mockMap.zoom).toBe(3)
+        expect(__mockMap.views).toEqual([])
+    })
+})
+
+describe('GroundStationLinkMap, whose ground station', () => {
+    it('draws the link to the person watching once their browser says where they are', () => {
+        render(
+            <GroundStationLinkMap
+                adcs={mockAdcs}
+                comms={mockComms}
+                host={mockHost}
+                isLoading={false}
+                operator={{ status: 'located', lat: 55.7568, lon: 37.6173, accuracy: 20 }}
+            />
+        )
+        expect(screen.queryByText(/ORENBURG/)).not.toBeInTheDocument()
+        expect(screen.getAllByText(/YOU \(±20 m\)/).length).toBeGreaterThan(0)
+        // 0.001° of latitude, about 111 m, from the fixture's satellite.
+        expect(screen.getByText('To you: 111 m')).toBeInTheDocument()
+        expect(screen.getAllByTestId('polyline').length).toBeGreaterThan(0)
+    })
+
+    it('keeps Orenburg and says why when the browser will not tell', () => {
+        render(
+            <GroundStationLinkMap
+                adcs={mockAdcs}
+                comms={mockComms}
+                host={mockHost}
+                isLoading={false}
+                operator={{ status: 'insecure', lat: null, lon: null, accuracy: null }}
+            />
+        )
+        expect(screen.getByText('ORENBURG, RUSSIA')).toHaveAttribute(
+            'title',
+            'Default ground station: location needs HTTPS'
+        )
+        expect(screen.queryByText(/To you/)).not.toBeInTheDocument()
+    })
+
+    it('flies a demo along the simulated orbit, and says it is simulated', () => {
+        render(
+            <GroundStationLinkMap
+                adcs={null}
+                comms={null}
+                host={null}
+                isLoading={true}
+                orbit={simulateOrbit(0)}
+            />
+        )
+        expect(screen.getByText('SIMULATED ORBIT')).toBeInTheDocument()
+        expect(screen.getByText(/Alt:.*420 km/)).toBeInTheDocument()
+        expect(screen.getAllByText(/ORENBURG, RUSSIA/).length).toBeGreaterThan(0)
+    })
+
+    it('measures and spells distances', () => {
+        expect(distanceMetres(0, 0, 0, 1)).toBeCloseTo(111_195, -1)
+        expect(formatDistance(842)).toBe('842 m')
+        expect(formatDistance(2_345)).toBe('2.3 km')
+        expect(formatDistance(1_234_567)).toBe('1235 km')
     })
 })

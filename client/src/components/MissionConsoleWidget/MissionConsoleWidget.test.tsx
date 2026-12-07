@@ -6,7 +6,7 @@ import type { FakeSource } from '../../test-source'
 import { installFakeSource } from '../../test-source'
 import { fireEvent, render, screen, waitFor } from '../../test-utils'
 
-import MissionConsoleWidget from './MissionConsoleWidget'
+import MissionConsoleWidget, { ANSWER_WAIT_MS, OUTCOME_WAIT_MS } from './MissionConsoleWidget'
 
 import '@testing-library/jest-dom'
 
@@ -114,9 +114,9 @@ describe('MissionConsoleWidget', () => {
         expect(screen.getByText(/cpu 34%, ram 52%, disk 41%/)).toBeInTheDocument()
     })
 
-    it('prints a camera refusal, which lands on cubesat/payload/photo', async () => {
-        // The echo off cubesat/command says a photo was asked for; this refusal
-        // is the only message saying the satellite then said no.
+    it('prints the answer to a command under it, coloured by outcome', async () => {
+        // The camera saying no used to arrive only on cubesat/payload/photo; it
+        // now answers on cubesat/command/result like every other handler.
         render(
             <MissionConsoleWidget
                 live={mockLiveState}
@@ -124,32 +124,109 @@ describe('MissionConsoleWidget', () => {
             />
         )
         act(() => {
-            source.emitPhotoRefusal({
-                timestamp: 1741863600,
-                requestId: null,
-                reason: 'card full - 12 MB free, 50 MB required',
+            source.emitCommand({ at: 1, command: 'take_photo', params: null, requestId: 'ui-1' })
+            source.emitResult({
+                at: 1,
+                requestId: 'ui-1',
+                command: 'take_photo',
+                service: 'payload',
+                status: 'refused',
+                message: 'card full - 12 MB free, 50 MB required',
                 reasonCode: 'nospace'
             })
         })
-        // Both spellings of the no: the sentence carries the numbers, the code
-        // is what `!photo` answered a phone in the field with, and an operator
-        // comparing the two is comparing the code.
-        expect(
-            await screen.findByText('Camera refused: card full - 12 MB free, 50 MB required (err=nospace)')
-        ).toBeInTheDocument()
+        const line = await screen.findByText('↳ payload refused: card full - 12 MB free, 50 MB required')
+        expect(line.className).toMatch(/warn/)
     })
 
-    it('prints the code alone where the satellite sent no sentence', async () => {
-        render(
-            <MissionConsoleWidget
-                live={mockLiveState}
-                latest={mockTelemetryRecord}
-            />
-        )
-        act(() => {
-            source.emitPhotoRefusal({ timestamp: 1741863600, requestId: null, reason: null, reasonCode: 'state' })
+    describe('waiting for an answer', () => {
+        beforeEach(() => jest.useFakeTimers())
+        afterEach(() => jest.useRealTimers())
+
+        const result = (status: 'accepted' | 'done', service = 'obc') => ({
+            at: 1,
+            requestId: 'ui-2',
+            command: 'set_profile',
+            service,
+            status,
+            message: status === 'accepted' ? 'asking HOSTD for FLIGHT' : 'profile FLIGHT applied',
+            reasonCode: null
         })
-        expect(await screen.findByText('Camera refused: err=state')).toBeInTheDocument()
+
+        it('says so when nothing answers', () => {
+            render(
+                <MissionConsoleWidget
+                    live={mockLiveState}
+                    latest={mockTelemetryRecord}
+                />
+            )
+            act(() => {
+                source.emitCommand({ at: 1, command: 'take_photo', params: null, requestId: 'ui-2' })
+            })
+            act(() => {
+                jest.advanceTimersByTime(ANSWER_WAIT_MS)
+            })
+            expect(screen.getByText('↳ no answer within 15 s')).toBeInTheDocument()
+        })
+
+        it('waits longer for the outcome once a command is accepted, and stops at the last word', () => {
+            render(
+                <MissionConsoleWidget
+                    live={mockLiveState}
+                    latest={mockTelemetryRecord}
+                />
+            )
+            act(() => {
+                source.emitCommand({ at: 1, command: 'set_profile', params: null, requestId: 'ui-2' })
+                source.emitResult(result('accepted'))
+            })
+            act(() => {
+                jest.advanceTimersByTime(ANSWER_WAIT_MS)
+            })
+            expect(screen.queryByText(/no answer/)).not.toBeInTheDocument()
+            act(() => {
+                source.emitResult(result('done', 'hostd'))
+            })
+            act(() => {
+                jest.advanceTimersByTime(OUTCOME_WAIT_MS)
+            })
+            expect(screen.getByText('↳ hostd done: profile FLIGHT applied')).toBeInTheDocument()
+            expect(screen.queryByText(/answer within/)).not.toBeInTheDocument()
+        })
+
+        it('says the outcome never came when HOSTD stays silent', () => {
+            render(
+                <MissionConsoleWidget
+                    live={mockLiveState}
+                    latest={mockTelemetryRecord}
+                />
+            )
+            act(() => {
+                source.emitCommand({ at: 1, command: 'set_profile', params: null, requestId: 'ui-2' })
+                source.emitResult(result('accepted'))
+            })
+            act(() => {
+                jest.advanceTimersByTime(OUTCOME_WAIT_MS)
+            })
+            expect(screen.getByText('↳ no further answer within 90 s')).toBeInTheDocument()
+        })
+
+        it('does not start a wait for an echo whose answer came first', () => {
+            render(
+                <MissionConsoleWidget
+                    live={mockLiveState}
+                    latest={mockTelemetryRecord}
+                />
+            )
+            act(() => {
+                source.emitResult(result('done'))
+                source.emitCommand({ at: 1, command: 'set_profile', params: null, requestId: 'ui-2' })
+            })
+            act(() => {
+                jest.advanceTimersByTime(OUTCOME_WAIT_MS)
+            })
+            expect(screen.queryByText(/answer within/)).not.toBeInTheDocument()
+        })
     })
 
     it('clears the console on the "clear" command', () => {
@@ -200,7 +277,12 @@ describe('MissionConsoleWidget', () => {
             />
         )
         act(() => {
-            source.emitCommand({ at: 1741863600, command: 'set_profile', params: { profile: 'FLIGHT' } })
+            source.emitCommand({
+                at: 1741863600,
+                command: 'set_profile',
+                params: { profile: 'FLIGHT' },
+                requestId: null
+            })
         })
         expect(await screen.findByText('→ set_profile profile=FLIGHT')).toBeInTheDocument()
     })
@@ -213,7 +295,7 @@ describe('MissionConsoleWidget', () => {
             />
         )
         act(() => {
-            source.emitCommand({ at: 1741863600, command: 'take_photo', params: null })
+            source.emitCommand({ at: 1741863600, command: 'take_photo', params: null, requestId: null })
         })
         expect(await screen.findByText('→ take_photo')).toBeInTheDocument()
     })

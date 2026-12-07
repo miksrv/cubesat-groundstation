@@ -2,8 +2,7 @@
 
 .panel {
     @include panel-card;
-    display: flex;
-    flex-direction: column;
+    @include fill-card;
     gap: 10px;
 
     @include breakpoint-mobile {
@@ -12,14 +11,14 @@
 }
 
 .canvasWrapper {
+    @include fill-rest(280px);
     border-radius: 3px;
     overflow: hidden;
-    height: 280px;
     border: 1px solid rgba(255, 255, 255, 0.05);
     background: #000;
 
     @include breakpoint-mobile {
-        height: 220px;
+        min-height: 220px;
     }
 }
 

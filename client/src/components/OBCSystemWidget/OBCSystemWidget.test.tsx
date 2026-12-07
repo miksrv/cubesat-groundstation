@@ -81,6 +81,25 @@ describe('OBCSystemWidget', () => {
         expect(screen.getByText('2d 04h 06m')).toBeInTheDocument()
     })
 
+    it('shows the SoC temperature, amber above 70 °C', () => {
+        const { rerender } = render(
+            <OBCSystemWidget
+                live={mockLiveState}
+                latest={{ ...mockTelemetryRecord, cpuTemperature: 55 }}
+                isLoading={false}
+            />
+        )
+        expect(screen.getByText('55.0°C')).toBeInTheDocument()
+        rerender(
+            <OBCSystemWidget
+                live={mockLiveState}
+                latest={{ ...mockTelemetryRecord, cpuTemperature: 74.2 }}
+                isLoading={false}
+            />
+        )
+        expect(screen.getByText('74.2°C').className).toMatch(/metaWarn/)
+    })
+
     it('shows skeleton when loading with no data', () => {
         const { container } = render(
             <OBCSystemWidget

@@ -1,25 +1,39 @@
+@use '../../styles/mixins' as *;
+
 .panel {
-    height: 100%;
+    @include fill-card;
 }
 
-/* Capped like its row-mates' logs (console 220px, alerts 260px): without a
-   ceiling this widget's button stack is what set the whole row's height. */
-.scroll {
-    max-height: 260px;
-    overflow-y: auto;
-}
-
-.grid {
+/* Labelled rows of two, stretched to the height the console beside them
+   gives the row; `contain: size` (in fill-rest) keeps this widget from setting
+   that height itself. */
+.rows {
+    @include fill-rest(200px);
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-auto-rows: 1fr;
     gap: 6px;
 }
 
-/* The seam between the vocabularies: commands above, profiles below. The
-   destructive tint they all share already reads as a group, so a gap is
-   enough — no line. */
-.profiles {
-    margin-top: 8px;
+.row {
+    display: grid;
+    grid-template-columns: 58px 1fr 1fr;
+    gap: 6px;
+    align-items: stretch;
+    min-height: 0;
+}
+
+.rowLabel {
+    align-self: center;
+    font-size: 0.58rem;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-color-secondary);
+}
+
+/* The one button with no partner spans both columns, so no row has a gap. */
+.wide {
+    grid-column: span 2;
 }
 
 .button {
@@ -30,8 +44,9 @@
     font-size: 0.68rem;
     font-weight: 600;
     letter-spacing: 0.06em;
-    padding: 7px 10px;
-    text-align: left;
+    padding: 4px 10px;
+    text-align: center;
+    min-height: 26px;
     cursor: pointer;
 
     &:hover:not(:disabled) {
@@ -50,6 +65,7 @@
 .current {
     color: var(--color-green);
     border-color: rgba(34, 197, 94, 0.45);
+    background: rgba(34, 197, 94, 0.08);
 }
 
 .destructive {
@@ -66,6 +82,13 @@
     font-size: 0.66rem;
     color: var(--color-green);
     font-family: var(--font-family-mono);
+}
+
+/* The profile the satellite is in: green beats the destructive tint, because
+   pressing it again changes nothing. */
+.destructive.current {
+    color: var(--color-green);
+    border-color: rgba(34, 197, 94, 0.45);
 }
 
 /* The second-press prompt: a warning about the command, not a report on it. */

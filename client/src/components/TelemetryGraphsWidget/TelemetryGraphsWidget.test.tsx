@@ -22,7 +22,7 @@ global.ResizeObserver = jest.fn(() => ({
 }))
 
 describe('TelemetryGraphsWidget', () => {
-    it('renders all four mini chart titles', () => {
+    it('renders all six mini chart titles', () => {
         render(
             <TelemetryGraphsWidget
                 history={[mockTelemetryRecord]}
@@ -32,12 +32,15 @@ describe('TelemetryGraphsWidget', () => {
         expect(screen.getByText('Battery Voltage')).toBeInTheDocument()
         // Named for its sensor: `temperature` is the SEN0501's air reading,
         // not the SoC die and not the IMU's.
-        expect(screen.getByText('Temperature (SEN0501)')).toBeInTheDocument()
+        expect(screen.getByText('Air Temp (SEN0501)')).toBeInTheDocument()
         // RSSI is gone: nothing on this satellite measures signal strength as
         // telemetry. Battery charge is a real series and the one an operator
         // watches on a walk.
         expect(screen.getByText('Battery')).toBeInTheDocument()
         expect(screen.getByText('CPU Usage')).toBeInTheDocument()
+        // The Temperatures card's two trends, folded in when it was removed.
+        expect(screen.getByText('Humidity')).toBeInTheDocument()
+        expect(screen.getByText('SoC Temp')).toBeInTheDocument()
     })
 
     it('charts the newest rows in chronological order, with nulls left as gaps', () => {
@@ -116,7 +119,19 @@ describe('TelemetryGraphsWidget', () => {
         const names = (echarts.init as jest.Mock).mock.results.map(
             (r) => r.value.setOption.mock.calls[0][0].series[0].name
         )
-        expect(names).toEqual(['Battery Voltage', 'Temperature (SEN0501)', 'Battery', 'CPU Usage'])
+        expect(names).toEqual(['Battery Voltage', 'Battery', 'Air Temp (SEN0501)', 'Humidity', 'SoC Temp', 'CPU Usage'])
+    })
+
+    it('floats the tooltip over the page instead of inside the clipped card', () => {
+        ;(echarts.init as jest.Mock).mockClear()
+        render(
+            <TelemetryGraphsWidget
+                history={[mockTelemetryRecord]}
+                isLoading={false}
+            />
+        )
+        const option = (echarts.init as jest.Mock).mock.results[0].value.setOption.mock.calls[0][0]
+        expect(option.tooltip.appendTo).toBe('body')
     })
 
     it('shows skeleton when loading with empty history', () => {

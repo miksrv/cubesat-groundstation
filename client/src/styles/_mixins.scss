@@ -8,6 +8,32 @@
     overflow: hidden;
 }
 
+/*
+  The rule for a row of cards: every card in a row is as tall as the tallest,
+  and none of them shows a band of empty card under its content. One card sets
+  the row's height by its content; the others stretch the one part of them that
+  can grow (a log, a list, a picture) into the space left.
+
+  `fill-card` goes on the card itself: a column whose height is the row's.
+  `fill-rest` goes on the part that grows. `contain: size` is what keeps that
+  part out of the row's height calculation: without it a long log would make
+  the row taller instead of scrolling, and the row would no longer be set by
+  the card that has a natural height. The minimum keeps it usable where the
+  card is not stretched, on a phone where every card has a row of its own.
+*/
+@mixin fill-card {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+}
+
+@mixin fill-rest($min-height: 160px) {
+    flex: 1 1 auto;
+    min-height: $min-height;
+    contain: size;
+    overflow-y: auto;
+}
+
 @mixin flex-center {
     display: flex;
     align-items: center;
@@ -23,5 +49,79 @@
 @mixin breakpoint-mobile {
     @media (max-width: 767px) {
         @content;
+    }
+}
+
+/* Leaflet's zoom and attribution controls, dark and quiet. Shared by every map
+   on the page so they look like one family. Include inside the map's wrapper. */
+@mixin leaflet-dark-controls {
+    /* Leaflet zoom control — command center style */
+    :global {
+        .leaflet-control-zoom {
+            border: none !important;
+            box-shadow: none !important;
+            margin: 10px !important;
+        }
+
+        .leaflet-bar {
+            border: none !important;
+            box-shadow: none !important;
+        }
+
+        .leaflet-bar a {
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            width: 24px !important;
+            height: 24px !important;
+            line-height: 1 !important;
+            background: rgba(8, 8, 8, 0.92) !important;
+            border: 1px solid rgba(255, 255, 255, 0.08) !important;
+            color: #484848 !important;
+            font-family: var(--font-family-mono) !important;
+            font-size: 14px !important;
+            font-weight: 300 !important;
+            text-decoration: none !important;
+            transition:
+                background 0.15s ease,
+                color 0.15s ease,
+                border-color 0.15s ease !important;
+            backdrop-filter: blur(4px);
+        }
+
+        .leaflet-bar a:hover {
+            background: rgba(20, 20, 20, 0.96) !important;
+            color: #d4d4d4 !important;
+            border-color: rgba(255, 255, 255, 0.16) !important;
+        }
+
+        .leaflet-bar a:first-child {
+            border-radius: 3px 3px 0 0 !important;
+            border-bottom-color: rgba(255, 255, 255, 0.04) !important;
+            margin-bottom: 0 !important;
+        }
+
+        .leaflet-bar a:last-child {
+            border-radius: 0 0 3px 3px !important;
+            border-top: none !important;
+        }
+
+        .leaflet-bar a.leaflet-disabled {
+            color: #222 !important;
+            border-color: rgba(255, 255, 255, 0.04) !important;
+            cursor: not-allowed !important;
+        }
+
+        /* The tile provider's attribution, quiet enough for a dark panel */
+        .leaflet-control-attribution {
+            background: rgba(8, 8, 8, 0.7) !important;
+            color: #737373 !important;
+            font-size: 9px !important;
+            line-height: 1.4 !important;
+
+            a {
+                color: #a3a3a3 !important;
+            }
+        }
     }
 }

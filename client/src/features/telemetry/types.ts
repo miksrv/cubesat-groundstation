@@ -489,6 +489,17 @@ export interface PayloadStatus {
         frames: number | null
         reason: string | null
     } | null
+    /** Live camera video (satellite contract 1.1.0). `permitted` is the
+     *  satellite's verdict for right now — the profile says `live_video` and the
+     *  state permits the camera — and is what decides whether a LIVE button is
+     *  offered. Null from a satellite older than the feature. */
+    liveVideo: {
+        permitted: boolean | null
+        active: boolean
+        viewers: number | null
+        /** How long one viewer may watch before the satellite ends the stream. */
+        maxSessionSec: number | null
+    } | null
     /** The integer row id DHS owns — one type on every topic that names a
      *  mission. Its string form exists only as the photo directory's name. */
     missionId: number | null
@@ -632,6 +643,9 @@ export interface HostNetwork {
      * field, which never fell back.
      */
     fallback: boolean
+    /** The IPv4 address, where to point a browser (satellite contract 1.2.0).
+     *  Null when it could not be read, and from an older satellite. */
+    address: string | null
 }
 
 export interface HostStatus {
@@ -783,6 +797,34 @@ export interface CommandEcho {
     at: number
     command: string
     params: Record<string, unknown> | null
+    /** The sender's correlation token, when it gave one. Every command this
+     *  page sends carries one; an uplink relayed off the radio does not (OBC
+     *  mints its own, which appears only on the answers). */
+    requestId: string | null
+}
+
+/** How a command ended, or that it is still under way: `accepted` means
+ *  another service will say more under the same `requestId`. */
+export type CommandResultStatus = 'accepted' | 'done' | 'refused' | 'failed'
+
+/**
+ * What became of a command, from `cubesat/command/result` (contract 1.3.0):
+ * one sentence from the service that handled it. What goes through HOSTD —
+ * `set_profile`, `restart_service`, `reboot` — answers twice, OBC's
+ * `accepted` and then HOSTD's outcome, both under the same `requestId`.
+ */
+export interface CommandResult {
+    /** Epoch seconds, stamped by the answering service. */
+    at: number
+    requestId: string | null
+    command: string
+    /** obc, hostd, payload, comms or dhs. */
+    service: string
+    status: CommandResultStatus
+    message: string
+    /** A machine word where the satellite has one (`state`, `nospace`,
+     *  `camera` from PAYLOAD), else null. */
+    reasonCode: string | null
 }
 
 // ── commands ────────────────────────────────────────────────────────────────
@@ -817,21 +859,30 @@ export type CommandName =
      *  sends it. */
     | 'delete_mission'
 
+/** Every {@link CommandName}, as a value — what the contract test compares
+ *  with the satellite's vocabulary. The `satisfies` keeps the two in step. */
+export const COMMAND_NAMES = [
+    'set_profile',
+    'safe_mode',
+    'recover',
+    'restart_service',
+    'take_photo',
+    'get_telemetry',
+    'set_comms_config',
+    'reboot',
+    'delete_mission'
+] as const satisfies readonly CommandName[]
+
 export interface Command {
     command: CommandName
     params?: Record<string, unknown>
     /**
-     * Set for exactly one command, `delete_mission`, and left off everything
-     * else.
-     *
-     * Most of the vocabulary cannot use it: OBC answers nothing — its feedback
-     * is the next retained `obc_status` — and the two topics that do echo it
-     * (`comms/data`, `payload/photo`) are read by a console that prints every
-     * snapshot and every refusal regardless of who asked, which is the right
-     * behaviour for a single-operator page. A delete is the one command whose
-     * answer must be told from somebody else's: `dhs_status.last_delete` is
-     * retained, so without this field a page opening later would meet an old
-     * result as though it were its own.
+     * The correlation token. {@link TelemetrySource.send} stamps one on every
+     * command that comes without, so the answers on `cubesat/command/result`
+     * can be printed under the line that asked. `delete_mission` sets its own,
+     * because its dialog also matches `dhs_status.last_delete`, which is
+     * retained: without the id a page opening later would meet an old result
+     * as though it were its own.
      */
     requestId?: string
 }

@@ -21,6 +21,23 @@
     word-break: break-word;
 }
 
+/* An answer's outcome. `ok` keeps the console's own green. */
+.ok {
+    color: var(--color-green);
+}
+
+.warn {
+    color: var(--color-orange);
+}
+
+.error {
+    color: var(--color-red);
+}
+
+.muted {
+    color: var(--text-color-secondary);
+}
+
 .form {
     display: flex;
     align-items: center;

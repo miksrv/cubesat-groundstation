@@ -26,7 +26,7 @@ const MINUTE = 60_000
 const DAY = 24 * 60 * MINUTE
 
 /**
- * Four charts share the card's width, so each one gets barely 200 px of axis —
+ * Three charts share each row of the card, so each one gets barely 200 px of axis —
  * room for three or four labels, not for one per sample. How much of a
  * timestamp is worth printing depends on how wide the window is: seconds carry
  * the information on a walk that spans minutes, and are noise once the mission
@@ -163,6 +163,8 @@ const TelemetryGraphsWidget: React.FC<Props> = React.memo(({ history, isLoading 
             // that has already arrived, and nothing else. Battery charge is a real
             // series and the one an operator actually watches on a walk.
             battery: recent.map((r) => [new Date(r.timestamp), r.battery] as [Date, number | null]),
+            humidity: recent.map((r) => [new Date(r.timestamp), r.humidity] as [Date, number | null]),
+            socTemperature: recent.map((r) => [new Date(r.timestamp), r.cpuTemperature] as [Date, number | null]),
             cpu: recent.map((r) => [new Date(r.timestamp), r.cpuPercent] as [Date, number | null])
         }),
         [recent]
@@ -176,21 +178,16 @@ const TelemetryGraphsWidget: React.FC<Props> = React.memo(({ history, isLoading 
             {showSkeleton && <Skeleton style={{ height: '260px', width: '100%' }} />}
             {!showSkeleton && (
                 <div className={styles.grid}>
+                    {/* Power on the first row, the air on the second, the
+                        computer on the third. The Temperatures card used to
+                        hold the SoC and air readings beside these; the trend
+                        is here now and the instant value is on the card of
+                        the subsystem that owns the thermometer. */}
                     <MiniChart
                         title='Battery Voltage'
                         color={chartColors.blue[0]}
                         data={series.voltage}
                         valueFormatter={valueFormatters.voltage}
-                    />
-                    {/* Three thermometers fly on this satellite — the SoC die, the
-                        BNO055's die and the SEN0501's air reading. `temperature` is
-                        the last of those, and an unqualified "Temperature" left the
-                        chart claiming all three. */}
-                    <MiniChart
-                        title='Temperature (SEN0501)'
-                        color={chartColors.orange[0]}
-                        data={series.temperature}
-                        valueFormatter={valueFormatters.temperature}
                     />
                     <MiniChart
                         title='Battery'
@@ -198,9 +195,33 @@ const TelemetryGraphsWidget: React.FC<Props> = React.memo(({ history, isLoading 
                         data={series.battery}
                         valueFormatter={valueFormatters.battery}
                     />
+                    {/* Three thermometers fly on this satellite — the SoC die, the
+                        BNO055's die and the SEN0501's air reading. `temperature` is
+                        the last of those, and an unqualified "Temperature" left the
+                        chart claiming all three. */}
+                    <MiniChart
+                        title='Air Temp (SEN0501)'
+                        color={chartColors.orange[0]}
+                        data={series.temperature}
+                        valueFormatter={valueFormatters.temperature}
+                    />
+                    <MiniChart
+                        title='Humidity'
+                        color={chartColors.teal[0]}
+                        data={series.humidity}
+                        valueFormatter={valueFormatters.percent}
+                    />
+                    {/* Cyan, deliberately not red: red is the alarm colour, and a
+                        trend line wearing it would read as one that is not there. */}
+                    <MiniChart
+                        title='SoC Temp'
+                        color={chartColors.cyan[0]}
+                        data={series.socTemperature}
+                        valueFormatter={valueFormatters.temperature}
+                    />
                     <MiniChart
                         title='CPU Usage'
-                        color={chartColors.red[0]}
+                        color={chartColors.purple[0]}
                         data={series.cpu}
                         valueFormatter={valueFormatters.percent}
                     />

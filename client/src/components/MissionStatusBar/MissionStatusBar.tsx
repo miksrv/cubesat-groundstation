@@ -1,19 +1,24 @@
 import React, { useEffect, useState } from 'react'
 import { Badge } from 'simple-react-ui-kit'
 
-import type { OrbitState } from '../../features/orbit/simulate'
 import type { ConnectionState } from '../../features/telemetry/source'
-import type { LiveState, TelemetryRecord } from '../../features/telemetry/types'
-import { getMissionStatus } from '../../utils/subsystemStatus'
+import type { HostNetwork, LiveState, TelemetryRecord } from '../../features/telemetry/types'
+import type { StatusLevel } from '../../utils/subsystemStatus'
+import { getMissionStatus, getSubsystemStatuses } from '../../utils/subsystemStatus'
 
 import styles from './MissionStatusBar.module.scss'
 
 interface Props {
     live: LiveState
-    /** For uptime, which only DHS records. */
+    /** For uptime and the OBC light's CPU and RAM, which only DHS records. */
     latest: TelemetryRecord | null
-    /** Simulated — the satellite has no orbit. See features/orbit/simulate.ts. */
-    orbit: OrbitState | null
+    /**
+     * How the satellite is on the network **now** — always the live value, a
+     * replay included, for the same reason `connection` is: it is this page's
+     * present, and it is the answer to "why can't I reach it" when it cannot be
+     * reached. `host_status` is not recorded, so a replay has no past one.
+     */
+    network: HostNetwork | null
     isLoading: boolean
     /** The transport's own state — the one fact the page knows without the
      *  satellite. A broker that is down must not look like a satellite that
@@ -27,6 +32,48 @@ const LINK_STATUS: Record<ConnectionState, { label: string; value: string; dot: 
     offline: { label: 'OFFLINE', value: styles.linkOffline, dot: styles.dotError }
 }
 
+const LIGHT_CLASS: Record<StatusLevel, string> = {
+    OK: styles.lightOk,
+    WARN: styles.lightWarn,
+    FAIL: styles.lightFail,
+    OFF: styles.lightOff,
+    UNKNOWN: styles.lightUnknown
+}
+
+/**
+ * The network in one line, in the words somebody looking for the satellite
+ * needs: which network to be on, and what to type into a browser. An access
+ * point raised because no saved network answered says so — the satellite is
+ * asking to be found there, which is a different situation from a profile that
+ * chose it.
+ */
+const describeNetwork = (network: HostNetwork | null): { text: string; title: string; className: string } => {
+    if (network == null) {
+        return { text: '—', title: 'HOSTD has not reported the network yet', className: '' }
+    }
+    const at = network.address != null ? ` · ${network.address}` : ''
+    switch (network.mode) {
+        case 'client':
+            return {
+                text: `${network.ssid ?? 'Wi-Fi'}${at}`,
+                title: `Joined the Wi-Fi network ${network.ssid ?? '(name unknown)'}`,
+                className: styles.netClient
+            }
+        case 'ap':
+            return {
+                text: `AP${network.ssid != null ? ` ${network.ssid}` : ''}${network.fallback ? ' (fallback)' : ''}${at}`,
+                title: network.fallback
+                    ? `No saved network answered, so the satellite raised its own access point ${network.ssid ?? ''}. Join it to reach the dashboard.`
+                    : `The satellite is its own access point ${network.ssid ?? ''}`,
+                className: network.fallback ? styles.netFallback : styles.netAp
+            }
+        case 'off':
+            return { text: 'Wi-Fi off', title: 'The profile turned Wi-Fi off; the radio is the way in', className: '' }
+        case 'unknown':
+            return { text: 'unknown', title: 'HOSTD could not read the Wi-Fi state', className: styles.netFallback }
+    }
+}
+
 const pad = (n: number): string => n.toString().padStart(2, '0')
 
 const formatMissionTime = (uptimeSeconds: number | null | undefined): string => {
@@ -38,12 +85,6 @@ const formatMissionTime = (uptimeSeconds: number | null | undefined): string => 
     const minutes = Math.floor((uptimeSeconds % 3600) / 60)
     const seconds = Math.floor(uptimeSeconds % 60)
     return `T+${pad(days)}:${pad(hours)}:${pad(minutes)}:${pad(seconds)}`
-}
-
-const formatCountdown = (seconds: number): string => {
-    const m = Math.floor(seconds / 60)
-    const s = Math.floor(seconds % 60)
-    return `${pad(m)}:${pad(s)}`
 }
 
 const statusBadgeClass = (status: string): string => {
@@ -81,9 +122,8 @@ const obcBadgeClass = (state: string): string => {
     }
 }
 
-const MissionStatusBar: React.FC<Props> = ({ live, latest, orbit, isLoading, connection }) => {
+const MissionStatusBar: React.FC<Props> = ({ live, latest, network, isLoading, connection }) => {
     const [utcClock, setUtcClock] = useState('')
-    const [nextPassSeconds, setNextPassSeconds] = useState<number | null>(null)
 
     useEffect(() => {
         const tick = () => setUtcClock(new Date().toUTCString().replace(' GMT', ' UTC').toUpperCase())
@@ -92,23 +132,11 @@ const MissionStatusBar: React.FC<Props> = ({ live, latest, orbit, isLoading, con
         return () => clearInterval(interval)
     }, [])
 
-    useEffect(() => {
-        setNextPassSeconds(orbit?.nextPassSeconds ?? null)
-    }, [orbit?.nextPassSeconds])
-
-    useEffect(() => {
-        if (nextPassSeconds == null) {
-            return
-        }
-        const interval = setInterval(() => {
-            setNextPassSeconds((s) => (s != null && s > 0 ? s - 1 : 0))
-        }, 1000)
-        return () => clearInterval(interval)
-    }, [nextPassSeconds != null])
-
     const obcState = live.obc?.status ?? 'UNKNOWN'
     const missionStatus = getMissionStatus(live)
     const utcTime = utcClock.split(' ').slice(-2).join(' ')
+    const subsystems = getSubsystemStatuses(live, latest)
+    const net = describeNetwork(network)
 
     return (
         <header className={styles.bar}>
@@ -163,13 +191,26 @@ const MissionStatusBar: React.FC<Props> = ({ live, latest, orbit, isLoading, con
                     </span>
                 </div>
 
+                {/*
+                  One light per subsystem, in a fixed order so the eye learns
+                  where each one is. This used to be a whole card (Subsystem
+                  Status); the cards below carry the detail, and the reason is on
+                  hover here, because a colour alone says a subsystem is unhappy
+                  without saying why.
+                */}
                 <div className={`${styles.stat} ${styles.hideMobile}`}>
-                    {/* Simulated. This satellite rides to work in a backpack —
-                        the orbital view is a teaching aid and is labelled as one
-                        wherever it appears. */}
-                    <span className={styles.statLabel}>Orbit (sim)</span>
-                    <span className={`${styles.statValue} ${styles.mono}`}>
-                        {orbit ? `#${orbit.orbitNumber}` : '—'}
+                    <span className={styles.statLabel}>Subsystems</span>
+                    <span className={styles.lights}>
+                        {subsystems.map((s) => (
+                            <span
+                                key={s.key}
+                                className={`${styles.light} ${LIGHT_CLASS[s.status]}`}
+                                title={`${s.label}: ${s.status} — ${s.detail}`}
+                            >
+                                <span className={styles.lightDot} />
+                                {s.key}
+                            </span>
+                        ))}
                     </span>
                 </div>
 
@@ -184,16 +225,12 @@ const MissionStatusBar: React.FC<Props> = ({ live, latest, orbit, isLoading, con
                     </span>
                 </div>
 
-                <div className={`${styles.stat} ${styles.hideMobile}`}>
-                    <span className={styles.statLabel}>Ground Station</span>
-                    <span className={styles.statValue}>{orbit?.groundStation.name ?? '—'}</span>
-                </div>
-
-                <div className={`${styles.stat} ${styles.hideMobile}`}>
-                    <span className={styles.statLabel}>Next Pass</span>
-                    <span className={`${styles.statValue} ${styles.mono}`}>
-                        {nextPassSeconds != null ? formatCountdown(nextPassSeconds) : '—'}
-                    </span>
+                <div
+                    className={styles.stat}
+                    title={net.title}
+                >
+                    <span className={styles.statLabel}>Network</span>
+                    <span className={`${styles.statValue} ${styles.mono} ${net.className}`}>{net.text}</span>
                 </div>
             </div>
 

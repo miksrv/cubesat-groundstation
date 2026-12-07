@@ -25,8 +25,12 @@
 import type { MqttClient } from 'mqtt'
 import mqtt from 'mqtt'
 
+import type { Compatibility } from '../../../contract'
+import { compatibility, CONTRACT_VERSION } from '../../../contract'
+import { postNotice } from '../../console/notices'
 import {
     decodeAdcs,
+    decodeCommandResult,
     decodeComms,
     decodeDeleteResult,
     decodeDhs,
@@ -48,6 +52,7 @@ import type { AttitudeUpdate, ConnectionState, SourceCapabilities, TelemetrySour
 import type {
     Command,
     CommandEcho,
+    CommandResult,
     LiveState,
     MissionDetail,
     MissionSummary,
@@ -71,8 +76,9 @@ import { decodeRadioLogRow } from './load'
  *  (`watched`/`lost`); a dashboard reading the heartbeats too would be a
  *  second, competing opinion about liveness — one with worse information,
  *  since it cannot know the profile's grace periods. */
-const TOPICS = {
+export const TOPICS = {
     command: 'cubesat/command',
+    commandResult: 'cubesat/command/result',
     hostStatus: 'cubesat/host/status',
     obcStatus: 'cubesat/obc/status',
     epsStatus: 'cubesat/eps/status',
@@ -97,6 +103,10 @@ const TOPICS = {
  * `read cubesat/#`.
  */
 const SUBSCRIBED = Object.values(TOPICS)
+
+/** A fresh `request_id` for a command this page sends: short, and inside
+ *  {@link REQUEST_ID}. */
+export const newRequestId = (): string => `ui-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 
 /** How long a `delete_mission` waits for `dhs_status` to answer it. Generous
  *  against a busy satellite on an access point, and short enough that a recorder
@@ -127,17 +137,13 @@ export interface LiveOptions {
 export class LiveSource implements TelemetrySource {
     public readonly kind = 'live' as const
     public readonly label = 'satellite'
-    public readonly capabilities: SourceCapabilities = {
-        commands: true,
-        archive: true,
-        deleteMissions: true,
-        photos: true,
-        radio: true
-    }
+    public readonly capabilities: SourceCapabilities
 
     private client: MqttClient | null = null
     private state: LiveState = { ...EMPTY_LIVE_STATE }
     private connection: ConnectionState = 'connecting'
+    /** The last contract verdict said in the console, so it is said once. */
+    private contractVerdict: Compatibility | null = null
     private readonly listeners = new Set<(state: LiveState) => void>()
     private readonly connectionListeners = new Set<(state: ConnectionState) => void>()
     private readonly attitudeListeners = new Set<(sample: AttitudeUpdate) => void>()
@@ -145,6 +151,7 @@ export class LiveSource implements TelemetrySource {
     private readonly photoRefusalListeners = new Set<(refusal: PhotoRefusal) => void>()
     private readonly radioListeners = new Set<(event: RadioEvent) => void>()
     private readonly commandListeners = new Set<(echo: CommandEcho) => void>()
+    private readonly resultListeners = new Set<(result: CommandResult) => void>()
     private readonly snapshotListeners = new Set<(snapshot: TelemetrySnapshot) => void>()
     /** Deletes this page has asked for and not yet had an answer to, by the
      *  `request_id` they went out with. See {@link deleteMission}. */
@@ -155,7 +162,18 @@ export class LiveSource implements TelemetrySource {
     private readonly lateDeletes = new Map<string, number>()
     private readonly deleteListeners = new Set<(missionId: number) => void>()
 
-    public constructor(private readonly options: LiveOptions) {}
+    public constructor(private readonly options: LiveOptions) {
+        this.capabilities = {
+            commands: true,
+            archive: true,
+            deleteMissions: true,
+            photos: true,
+            radio: true,
+            // Proxied by the satellite's dashboard service from PAYLOAD, which
+            // owns the camera and decides whether it may run.
+            liveVideoUrl: `${options.apiBase}/video`
+        }
+    }
 
     public subscribe(listener: (state: LiveState) => void): () => void {
         this.listeners.add(listener)
@@ -215,6 +233,14 @@ export class LiveSource implements TelemetrySource {
         this.connect()
         return () => {
             this.commandListeners.delete(listener)
+        }
+    }
+
+    public subscribeCommandResults(listener: (result: CommandResult) => void): () => void {
+        this.resultListeners.add(listener)
+        this.connect()
+        return () => {
+            this.resultListeners.delete(listener)
         }
     }
 
@@ -352,6 +378,9 @@ export class LiveSource implements TelemetrySource {
      * about *now*; one that cannot go now must say so, not wait.
      */
     public async send(command: Command): Promise<void> {
+        // Every command gets an id, so its answers on `cubesat/command/result`
+        // can be printed under the line that asked.
+        command = { ...command, requestId: command.requestId ?? newRequestId() }
         if (command.requestId != null && !REQUEST_ID.test(command.requestId)) {
             throw new Error(`request id ${JSON.stringify(command.requestId)} would be dropped by the satellite`)
         }
@@ -399,6 +428,9 @@ export class LiveSource implements TelemetrySource {
         client.on('connect', () => {
             client.subscribe(SUBSCRIBED, { qos: 0 })
             this.setConnection('online')
+            // On every connect, not once: the satellite may have been updated
+            // and rebooted while this page stayed open.
+            void this.checkContract()
         })
         // `close` fires on every failed reconnect attempt too, which is what
         // keeps the state honest while the broker stays away; setConnection
@@ -508,7 +540,9 @@ export class LiveSource implements TelemetrySource {
                     return
                 }
                 const params = raw.params
+                const requestId = str(raw.request_id)
                 const echo: CommandEcho = {
+                    requestId: requestId != null && REQUEST_ID.test(requestId) ? requestId : null,
                     at: Date.now() / 1000,
                     command: name,
                     params:
@@ -517,6 +551,13 @@ export class LiveSource implements TelemetrySource {
                             : null
                 }
                 this.commandListeners.forEach((listener) => listener(echo))
+                return
+            }
+            case TOPICS.commandResult: {
+                const result = decodeCommandResult(raw)
+                if (result) {
+                    this.resultListeners.forEach((listener) => listener(result))
+                }
                 return
             }
             case TOPICS.payloadStatus:
@@ -568,6 +609,52 @@ export class LiveSource implements TelemetrySource {
     private patch(change: Partial<LiveState>): void {
         this.state = { ...this.state, ...change }
         this.listeners.forEach((listener) => listener(this.state))
+    }
+
+    /**
+     * Ask the satellite which wire contract it speaks, and say so in the
+     * console when this page cannot be sure it understands it. Said once per
+     * verdict, not once per reconnect: a page left open beside a satellite on a
+     * flaky access point would otherwise print the same warning every minute.
+     */
+    private async checkContract(): Promise<void> {
+        let version: unknown
+        try {
+            const response = await fetch(`${this.options.apiBase}/contract`)
+            if (response.status === 404) {
+                version = undefined
+            } else if (!response.ok) {
+                return
+            } else {
+                version = ((await response.json()) as { contract_version?: unknown }).contract_version
+            }
+        } catch {
+            // Unreachable is a connection problem, which the status bar already
+            // shows — not a statement about the contract.
+            return
+        }
+        const verdict = compatibility(version)
+        if (verdict === this.contractVerdict) {
+            return
+        }
+        this.contractVerdict = verdict
+        const theirs = typeof version === 'string' ? version : 'none'
+        if (verdict === 'incompatible') {
+            postNotice(
+                `Contract mismatch: the satellite speaks ${theirs}, this page was built for ${CONTRACT_VERSION}. ` +
+                    'Some readings may be missing or wrong until the dashboard is updated.'
+            )
+        } else if (verdict === 'newer-minor') {
+            postNotice(
+                `The satellite's contract ${theirs} is newer than this page's ${CONTRACT_VERSION}: ` +
+                    'anything it added will not show until the dashboard is updated.'
+            )
+        } else if (verdict === 'unknown') {
+            postNotice(
+                'The satellite does not say which contract it speaks (it predates /api/contract); ' +
+                    `this page expects ${CONTRACT_VERSION}.`
+            )
+        }
     }
 
     private async get<T>(path: string): Promise<T> {

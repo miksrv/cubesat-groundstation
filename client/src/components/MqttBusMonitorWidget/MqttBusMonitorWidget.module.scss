@@ -1,10 +1,16 @@
+@use '../../styles/mixins' as *;
+
 .panel {
-    height: 100%;
+    @include fill-card;
 }
 
+/* Takes the height the row gives it, and the drawing keeps its proportions
+   inside (`xMidYMid meet`): stretched to fit, the chip labels would be
+   squashed text. */
 .diagram {
+    @include fill-rest(180px);
+    overflow: hidden;
     width: 100%;
-    height: 180px;
     display: block;
     margin-top: -10px;
 }

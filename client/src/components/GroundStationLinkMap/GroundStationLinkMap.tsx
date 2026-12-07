@@ -1,8 +1,10 @@
-import React, { useMemo } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CircleMarker, MapContainer, Marker, Polyline, TileLayer, Tooltip, useMap } from 'react-leaflet'
 import L from 'leaflet'
 import { Container, Skeleton } from 'simple-react-ui-kit'
 
+import type { OperatorLocation } from '../../features/location/useOperatorLocation'
+import type { OrbitState } from '../../features/orbit/simulate'
 import type { AdcsStatus, CommsStatus, HostNetwork, HostStatus } from '../../features/telemetry/types'
 import StatRow from '../common/StatRow/StatRow'
 
@@ -15,9 +17,41 @@ interface Props {
     /** For the Wi-Fi half of the link, which HOSTD owns. */
     host: HostStatus | null
     isLoading: boolean
+    /** Where the person watching is, from their browser. The link is drawn to
+     *  them when known, to {@link DEFAULT_GROUND_STATION} otherwise. */
+    operator?: OperatorLocation
+    /**
+     * The public demo has no satellite to place: it passes the simulated orbit
+     * instead, and the map flies the satellite along it, labelled as simulated.
+     * Never set on the live page — a real fix and an invented one on the same
+     * map would be the confusion `orbit/simulate.ts` exists to prevent.
+     */
+    orbit?: OrbitState | null
 }
 
-const GROUND_STATION = { name: 'ORENBURG, RUSSIA', lat: 51.7727, lon: 55.0988 }
+/** The default ground station: the demo's, and the live page's until the
+ *  browser says where its user is. Deliberately a public place. */
+export const DEFAULT_GROUND_STATION = { name: 'ORENBURG, RUSSIA', lat: 51.7727, lon: 55.0988 }
+
+/** Why the link is drawn to the default rather than to the person. */
+const FALLBACK_REASON: Partial<Record<OperatorLocation['status'], string>> = {
+    asking: 'waiting for your location',
+    denied: 'location not shared',
+    unavailable: 'location unavailable',
+    insecure: 'location needs HTTPS'
+}
+
+/** Great-circle distance in metres, for the "to you" readout. */
+export const distanceMetres = (lat1: number, lon1: number, lat2: number, lon2: number): number => {
+    const r = 6_371_000
+    const dPhi = toRad(lat2 - lat1)
+    const dLambda = toRad(lon2 - lon1)
+    const a = Math.sin(dPhi / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLambda / 2) ** 2
+    return 2 * r * Math.asin(Math.min(1, Math.sqrt(a)))
+}
+
+export const formatDistance = (metres: number): string =>
+    metres < 1000 ? `${Math.round(metres)} m` : `${(metres / 1000).toFixed(metres < 10_000 ? 1 : 0)} km`
 
 // Custom satellite icon
 const satelliteIcon = L.divIcon({
@@ -30,23 +64,105 @@ const satelliteIcon = L.divIcon({
     iconAnchor: [20, 20]
 })
 
-// Follows the satellite while it has a fix, and leaves the view where it was
-// when it has none — a lost fix is not a reason to fly the map to 0,0.
-const MapUpdater: React.FC<{ position: [number, number] | null }> = ({ position }) => {
+/**
+ * How close the map is drawn for a ground speed, slowest first: standing still
+ * close enough to see the street, walking a little wider, cycling or driving
+ * wider still, and anything faster than a car at a regional scale. Speeds are
+ * the receiver's, in m/s.
+ */
+export const ZOOM_BANDS: ReadonlyArray<{ below: number; zoom: number }> = [
+    { below: 0.5, zoom: 17 }, // standing: GNSS noise alone is a few tenths of a m/s
+    { below: 2.5, zoom: 16 }, // walking
+    { below: 8, zoom: 15 }, // running, cycling
+    { below: 35, zoom: 13 }, // a car
+    { below: 100, zoom: 11 }, // a train
+    { below: Infinity, zoom: 8 } // anything faster
+]
+
+/** How far past a band's edge the speed must go before the zoom changes. */
+const HYSTERESIS = 0.25
+
+/**
+ * The zoom for a speed, given the band the map is in now.
+ *
+ * With hysteresis: a stationary receiver reports a few tenths of a metre per
+ * second of noise, and a walk wavers around 1–2 m/s, so plain thresholds would
+ * zoom in and out on every fix. The map leaves its current band only once the
+ * speed is clearly past the edge — a quarter beyond it either way.
+ */
+export const zoomForSpeed = (speed: number, current: number | null = null): number => {
+    const band = ZOOM_BANDS.findIndex((b) => speed < b.below)
+    const at = current == null ? -1 : ZOOM_BANDS.findIndex((b) => b.zoom === current)
+    if (at < 0 || band === at) {
+        return ZOOM_BANDS[band].zoom
+    }
+    if (band > at) {
+        // Faster: past the upper edge of the current band by a margin.
+        return speed >= ZOOM_BANDS[at].below * (1 + HYSTERESIS) ? ZOOM_BANDS[band].zoom : current!
+    }
+    // Slower: below the lower edge of the current band by a margin.
+    const lower = ZOOM_BANDS[at - 1].below
+    return speed < lower * (1 - HYSTERESIS) ? ZOOM_BANDS[band].zoom : current!
+}
+
+interface MapUpdaterProps {
+    position: [number, number] | null
+    speed: number | null
+    /** False once the user has zoomed by hand: their zoom is kept. */
+    autoZoom: boolean
+    onUserZoom: () => void
+}
+
+/**
+ * Follows the satellite while it has a fix, and leaves the view where it was
+ * when it has none — a lost fix is not a reason to fly the map to 0,0.
+ *
+ * The zoom follows the speed (see `zoomForSpeed`) until the user zooms by hand;
+ * from then on their zoom is kept and only the centre follows, until they ask
+ * for the automatic zoom back. A zoom this component asked for is told apart
+ * from the user's by a flag set just before it asks.
+ */
+const MapUpdater: React.FC<MapUpdaterProps> = ({ position, speed, autoZoom, onUserZoom }) => {
     const map = useMap()
+    const ours = useRef(false)
     const lat = position?.[0]
     const lng = position?.[1]
 
-    React.useEffect(() => {
-        if (lat != null && lng != null) {
-            map.setView([lat, lng], map.getZoom(), { animate: true })
+    useEffect(() => {
+        const started = () => {
+            if (!ours.current) {
+                onUserZoom()
+            }
         }
-    }, [lat, lng, map])
+        const ended = () => {
+            ours.current = false
+        }
+        map.on('zoomstart', started)
+        map.on('zoomend', ended)
+        return () => {
+            map.off('zoomstart', started)
+            map.off('zoomend', ended)
+        }
+    }, [map, onUserZoom])
+
+    useEffect(() => {
+        if (lat == null || lng == null) {
+            return
+        }
+        const zoom = map.getZoom()
+        const target = autoZoom && speed != null ? zoomForSpeed(speed, zoom) : zoom
+        if (target !== zoom) {
+            ours.current = true
+        }
+        map.setView([lat, lng], target, { animate: true })
+    }, [lat, lng, speed, autoZoom, map])
 
     return null
 }
 
-const toRad = (deg: number): number => (deg * Math.PI) / 180
+function toRad(deg: number): number {
+    return (deg * Math.PI) / 180
+}
 const toDeg = (rad: number): number => (rad * 180) / Math.PI
 
 /**
@@ -136,8 +252,29 @@ const wifiLabel = (network: HostNetwork): string => {
     return network.mode
 }
 
-const GroundStationLinkMap: React.FC<Props> = React.memo(({ adcs, comms, host, isLoading }) => {
-    const showSkeleton = isLoading && !adcs
+const GroundStationLinkMap: React.FC<Props> = React.memo(({ adcs, comms, host, isLoading, operator, orbit }) => {
+    const showSkeleton = isLoading && !adcs && !orbit
+    const located = operator?.status === 'located' && operator.lat != null && operator.lon != null
+    const station =
+        located && operator.lat != null && operator.lon != null
+            ? {
+                  name: operator.accuracy != null ? `YOU (±${formatDistance(operator.accuracy)})` : 'YOU',
+                  lat: operator.lat,
+                  lon: operator.lon
+              }
+            : DEFAULT_GROUND_STATION
+    const fallbackReason = operator ? FALLBACK_REASON[operator.status] : undefined
+    // Why the station is where it is. A tooltip rather than inline text: the
+    // reason in brackets wrapped the bottom row onto several lines.
+    const stationTitle =
+        !located && fallbackReason
+            ? `Default ground station: ${fallbackReason}`
+            : located
+              ? 'Your position, from this browser. It stays in this tab.'
+              : undefined
+    // The zoom follows the speed until somebody zooms by hand.
+    const [autoZoom, setAutoZoom] = useState(true)
+    const userZoomed = useCallback(() => setAutoZoom(false), [])
 
     /*
       Only a real fix goes on the map. The GNSS sub-object always carries the
@@ -147,21 +284,28 @@ const GroundStationLinkMap: React.FC<Props> = React.memo(({ adcs, comms, host, i
       Guinea, which is exactly what this receiver reports when it has nothing.
     */
     const gnss = adcs?.gnss
-    const position: [number, number] | null =
-        gnss?.fix === true && gnss.lat != null && gnss.lon != null ? [gnss.lat, gnss.lon] : null
+    const position: [number, number] | null = orbit
+        ? [orbit.latDeg, orbit.lonDeg]
+        : gnss?.fix === true && gnss.lat != null && gnss.lon != null
+          ? [gnss.lat, gnss.lon]
+          : null
     const currentLat = position?.[0] ?? null
     const currentLng = position?.[1] ?? null
     // Null when the receiver did not report one: a withheld altitude is drawn
     // as a dash, never as sea level.
-    const currentAlt = position != null ? (gnss?.alt ?? null) : null
+    const currentAlt = orbit ? orbit.altitudeKm * 1000 : position != null ? (gnss?.alt ?? null) : null
+    const toStation =
+        currentLat != null && currentLng != null
+            ? distanceMetres(currentLat, currentLng, station.lat, station.lon)
+            : null
 
     const linkSegments = useMemo(() => {
         if (currentLat == null || currentLng == null) {
             return []
         }
-        const points = greatCirclePoints(currentLat, currentLng, GROUND_STATION.lat, GROUND_STATION.lon)
+        const points = greatCirclePoints(currentLat, currentLng, station.lat, station.lon)
         return splitAtAntimeridian(points)
-    }, [currentLat, currentLng])
+    }, [currentLat, currentLng, station.lat, station.lon])
 
     // Simplified footprint radius: visible coverage ≈ sqrt(2 * R * h + h²).
     // The receiver reports altitude in metres; this formula wants kilometres,
@@ -176,6 +320,16 @@ const GroundStationLinkMap: React.FC<Props> = React.memo(({ adcs, comms, host, i
         return Math.min(radius, 3000)
     }, [currentAlt])
 
+    const autoZoomButton = !autoZoom ? (
+        <button
+            type='button'
+            className={styles.layerButton}
+            onClick={() => setAutoZoom(true)}
+            title='Zoom by speed again: close when standing still, wider when moving'
+        >
+            AUTO ZOOM
+        </button>
+    ) : null
     if (showSkeleton) {
         return (
             <Container
@@ -191,21 +345,36 @@ const GroundStationLinkMap: React.FC<Props> = React.memo(({ adcs, comms, host, i
         <Container
             title='Ground Station Link'
             className={styles.panel}
+            action={autoZoomButton ?? undefined}
         >
             <div className={styles.mapWrapper}>
                 <MapContainer
                     // Where the map opens before any fix: the ground station,
                     // a real place this page knows, rather than 0,0.
-                    center={position ?? [GROUND_STATION.lat, GROUND_STATION.lon]}
+                    center={position ?? [station.lat, station.lon]}
                     zoom={3}
                     className={styles.map}
                     scrollWheelZoom={false}
                     worldCopyJump={true}
-                    attributionControl={false}
                 >
-                    <TileLayer url='https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png' />
+                    {/* Esri's dark grey canvas: no key and no account. Carto's
+                        dark_all, used until 2026-12-06, began answering every
+                        keyless request with an "API KEY REQUIRED" tile. The
+                        attribution is a condition of using these tiles. */}
+                    <TileLayer
+                        url='https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}'
+                        attribution='Tiles &copy; Esri'
+                        maxNativeZoom={16}
+                    />
 
-                    <MapUpdater position={position} />
+                    <MapUpdater
+                        position={position}
+                        // An orbit is not zoomed by speed: 7.7 km/s would ask
+                        // for the whole planet, and zoom 3 already shows it.
+                        speed={!orbit && gnss?.fix === true ? (gnss.speed ?? null) : null}
+                        autoZoom={autoZoom}
+                        onUserZoom={userZoomed}
+                    />
 
                     {linkSegments.map((segment, idx) => (
                         <Polyline
@@ -238,14 +407,23 @@ const GroundStationLinkMap: React.FC<Props> = React.memo(({ adcs, comms, host, i
                                 className={styles.tooltip}
                             >
                                 <div className={styles.tooltipContent}>
-                                    <div>Alt: {currentAlt != null ? `${currentAlt.toFixed(1)} m` : '—'}</div>
+                                    {orbit && <div>SIMULATED ORBIT</div>}
+                                    <div>
+                                        Alt:{' '}
+                                        {currentAlt != null
+                                            ? orbit
+                                                ? `${orbit.altitudeKm} km`
+                                                : `${currentAlt.toFixed(1)} m`
+                                            : '—'}
+                                    </div>
+                                    {located && toStation != null && <div>To you: {formatDistance(toStation)}</div>}
                                 </div>
                             </Tooltip>
                         </Marker>
                     )}
 
                     <CircleMarker
-                        center={[GROUND_STATION.lat, GROUND_STATION.lon]}
+                        center={[station.lat, station.lon]}
                         radius={6}
                         pathOptions={{ color: '#f97316', fillColor: '#f97316', fillOpacity: 0.8, weight: 2 }}
                     >
@@ -253,7 +431,8 @@ const GroundStationLinkMap: React.FC<Props> = React.memo(({ adcs, comms, host, i
                             direction='top'
                             offset={[0, -5]}
                         >
-                            {GROUND_STATION.name}
+                            {station.name}
+                            {toStation != null ? ` · ${formatDistance(toStation)} to the satellite` : ''}
                         </Tooltip>
                     </CircleMarker>
                 </MapContainer>
@@ -267,8 +446,7 @@ const GroundStationLinkMap: React.FC<Props> = React.memo(({ adcs, comms, host, i
                   encryption itself and reports none of that back over the serial
                   link; SNR exists only on a message that has already arrived.
                   What COMMS does publish is whether the node answered, which
-                  node and region it is, which mesh channel it takes commands
-                  from, whether the scheduled beacon runs, whether it is still
+                  node it is, which mesh channel it takes commands from, whether the scheduled beacon runs, whether it is still
                   listening, and when an uplink last landed — so that is what is
                   shown.
                 */}
@@ -281,14 +459,9 @@ const GroundStationLinkMap: React.FC<Props> = React.memo(({ adcs, comms, host, i
                         <span>Node</span>
                         <b>{comms?.radio?.node ?? '—'}</b>
                     </div>
-                    <div className={styles.coord}>
-                        <span>Region</span>
-                        <b>{comms?.radio?.region ?? '—'}</b>
-                    </div>
                     {/*
-                      Beside the node and the region because it is the third
-                      thing two radios have to agree on before a conversation is
-                      possible, and the only one of the three that is invisible
+                      Beside the node because two radios have to agree on it
+                      before a conversation is possible, and it is invisible
                       from the outside: since 2026-09-03 the satellite acts on an
                       uplink only if it arrived on this mesh channel. A ground
                       station one index out transmits perfectly, receives
@@ -328,6 +501,13 @@ const GroundStationLinkMap: React.FC<Props> = React.memo(({ adcs, comms, host, i
                         <span>SSID</span>
                         <b>{host?.network?.ssid ?? '—'}</b>
                     </div>
+                    {/* Where to point a browser. Read off the interface by HOSTD,
+                        so it is the address the satellite actually holds rather
+                        than the one a config file hoped for. */}
+                    <div className={styles.coord}>
+                        <span>Address</span>
+                        <b>{host?.network?.address ?? '—'}</b>
+                    </div>
                     <div className={styles.coord}>
                         <span>Clients</span>
                         <b>{host?.network?.clients ?? '—'}</b>
@@ -356,9 +536,12 @@ const GroundStationLinkMap: React.FC<Props> = React.memo(({ adcs, comms, host, i
                             value={comms ? (comms.beaconEnabled ? 'on' : 'off') : '—'}
                             mono
                         />
+                        {/* `Listening` used to sit here, and in every profile that
+                            runs COMMS it read `yes`: a row that cannot change
+                            says nothing. Where the link is drawn to does. */}
                         <StatRow
-                            label='Listening'
-                            value={comms ? (comms.loraListening ? 'yes — answers commands' : 'no') : '—'}
+                            label='Station'
+                            value={<span title={stationTitle}>{station.name}</span>}
                             mono
                         />
                     </div>
@@ -375,7 +558,7 @@ const GroundStationLinkMap: React.FC<Props> = React.memo(({ adcs, comms, host, i
                                 className={styles.legendDot}
                                 style={{ background: '#f97316' }}
                             />
-                            <span>{GROUND_STATION.name}</span>
+                            <span title={stationTitle}>Ground Station</span>
                         </div>
                     </div>
                 </div>

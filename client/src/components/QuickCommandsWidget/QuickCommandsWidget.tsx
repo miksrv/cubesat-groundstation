@@ -31,49 +31,92 @@ import styles from './QuickCommandsWidget.module.scss'
  * to power the host down, and it decides that from the battery rather than from
  * a button.
  */
-const COMMANDS: Array<{
+interface QuickButton {
+    /** What the button says. Short, because the row's label names the group. */
     label: string
+    /** The accessible name, where the short label alone would be ambiguous. */
+    name?: string
     command: Command
     destructive?: boolean
+    /** The beacon state this button sets, for marking the current one. */
     beacon?: boolean
+    /** The profile this button sets, for marking the current one. */
+    profile?: Profile
     /** Asks for a second press before it publishes. */
     confirm?: boolean
-}> = [
-    { label: 'Take Photo', command: { command: 'take_photo' } },
-    // Start/Stop Timelapse were here until 2026-09-01. A mission photographs
-    // itself now, and a button that publishes a verb the satellite answers
-    // nothing to is worse than no button.
-    // Science Start/Stop were here until 2026-09-02, when the satellite removed
-    // the SCIENCE state: they changed a label and nothing a service could act on.
-    { label: 'Get Telemetry', command: { command: 'get_telemetry' } },
-    // The beacon starts off in GROUND (2026-09-01): the satellite is a metre
-    // away with this page open, so beaconing at its operator over a shared
-    // mesh channel is noise. These two put it back inside the profile's envelope
-    // — the same command the radio and `cubesat beacon on` send.
-    //
-    // `beacon_enabled` is what the parameter has been called since 2026-09-03,
-    // when the flag stopped meaning "the radio may transmit" and started
-    // meaning only "the scheduled beacon runs": commands are answered either
-    // way. The satellite still accepts `lora_enabled` as an alias, and this
-    // build deliberately does not send it — an alias kept for old clients is
-    // not a name a new one should be teaching.
-    { label: 'Beacon On', command: { command: 'set_comms_config', params: { beacon_enabled: true } }, beacon: true },
-    { label: 'Beacon Off', command: { command: 'set_comms_config', params: { beacon_enabled: false } }, beacon: false },
-    { label: 'Safe Mode', command: { command: 'safe_mode' }, destructive: true },
-    { label: 'Recover', command: { command: 'recover' }, destructive: true },
-    // The satellite goes down about 15 s later and comes back in GROUND, so
-    // this page loses the broker for as long as the boot takes. Two presses,
-    // because a misclick here is a minute of an empty dashboard.
-    { label: 'Reboot', command: { command: 'reboot' }, destructive: true, confirm: true }
-]
+}
 
 /**
- * The profiles offered as buttons. `MAINTENANCE` is deliberately not one: it
- * stops every mission service and deafens the radio, which is a decision for
- * somebody at a shell about to update the OS or reflash the Heltec — not a
- * button next to `TAKE PHOTO`. The console and the CLI still accept it.
+ * The buttons in labelled rows, two to a row: what each pair is about is
+ * written beside it, and the two buttons of a pair are the two directions of
+ * one thing (on and off, into SAFE and out of it, one profile or the other).
+ * Until 2026-12-06 these were nine buttons in one grid, with REBOOT alone at
+ * the end and nothing saying which ones belonged together.
  */
-const PROFILE_BUTTONS: Profile[] = ['GROUND', 'FLIGHT']
+const ROWS: Array<{ label: string; buttons: QuickButton[] }> = [
+    {
+        label: 'Data',
+        buttons: [
+            // Start/Stop Timelapse were here until 2026-09-01. A mission
+            // photographs itself now, and a button that publishes a verb the
+            // satellite answers nothing to is worse than no button.
+            { label: 'Take Photo', command: { command: 'take_photo' } },
+            { label: 'Get Telemetry', command: { command: 'get_telemetry' } }
+        ]
+    },
+    {
+        // The beacon starts off in GROUND (2026-09-01): the satellite is a
+        // metre away with this page open, so beaconing at its operator over a
+        // shared mesh channel is noise. `beacon_enabled` is the parameter's
+        // name since 2026-09-03; the satellite still accepts `lora_enabled` as
+        // an alias, and this build deliberately does not send it.
+        label: 'Beacon',
+        buttons: [
+            {
+                label: 'On',
+                name: 'Beacon On',
+                command: { command: 'set_comms_config', params: { beacon_enabled: true } },
+                beacon: true
+            },
+            {
+                label: 'Off',
+                name: 'Beacon Off',
+                command: { command: 'set_comms_config', params: { beacon_enabled: false } },
+                beacon: false
+            }
+        ]
+    },
+    {
+        label: 'State',
+        buttons: [
+            { label: 'Safe Mode', command: { command: 'safe_mode' }, destructive: true },
+            { label: 'Recover', command: { command: 'recover' }, destructive: true }
+        ]
+    },
+    {
+        // `MAINTENANCE` is deliberately not a button: it stops every mission
+        // service and deafens the radio, which is a decision for somebody at a
+        // shell — not a button next to TAKE PHOTO. The console and the CLI
+        // still accept it. Destructive, because FLIGHT turns the Wi-Fi off and
+        // with it the network this page reached the satellite over.
+        label: 'Profile',
+        buttons: (['GROUND', 'FLIGHT'] as const).map((profile) => ({
+            label: profile,
+            command: { command: 'set_profile', params: { profile } },
+            destructive: true,
+            profile
+        }))
+    },
+    {
+        // The satellite goes down about 15 s later and comes back in GROUND,
+        // so this page loses the broker for as long as the boot takes. Two
+        // presses, because a misclick here is a minute of an empty dashboard.
+        // `poweroff` is absent from the vocabulary altogether: CRITICAL is the
+        // only thing permitted to power the host down.
+        label: 'Host',
+        buttons: [{ label: 'Reboot', command: { command: 'reboot' }, destructive: true, confirm: true }]
+    }
+]
 
 /** How long a first press on a confirming button stays armed. */
 const CONFIRM_MS = 5000
@@ -84,13 +127,16 @@ interface Props {
      *  with no satellite — in both cases neither beacon button is marked,
      *  which is honest: nothing here knows which one is current. */
     comms?: CommsStatus | null
+    /** The profile OBC reports, for marking the current profile button. Null
+     *  marks neither, for the same reason as the beacon pair. */
+    profile?: string | null
     /** True while a recorded mission is being replayed: the buttons stay where
      *  they are — the widget set does not change with the mode — and refuse to
      *  publish, because the satellite's present is not what is on screen. */
     disabled?: boolean
 }
 
-const QuickCommandsWidget: React.FC<Props> = ({ comms = null, disabled = false }) => {
+const QuickCommandsWidget: React.FC<Props> = ({ comms = null, profile = null, disabled = false }) => {
     const source = getSource()
     const [pending, setPending] = useState<CommandName | null>(null)
     // The confirming command whose first press is waiting for a second.
@@ -138,60 +184,61 @@ const QuickCommandsWidget: React.FC<Props> = ({ comms = null, disabled = false }
             title='Quick Commands'
             className={styles.panel}
         >
-            <div className={styles.scroll}>
-                <div className={styles.grid}>
-                    {COMMANDS.map(({ label, command, destructive, beacon, confirm }) => {
-                        // Which of the beacon pair is already true. The profile
-                        // decides where the beacon starts — off in GROUND —
-                        // so without this the panel offers two buttons
-                        // and no way to tell which one would change anything.
-                        const current = beacon != null && comms != null && comms.beaconEnabled === beacon
-                        return (
-                            <button
-                                key={label}
-                                type='button'
-                                className={`${styles.button} ${destructive ? styles.destructive : ''} ${
-                                    current ? styles.current : ''
-                                }`}
-                                disabled={locked}
-                                aria-pressed={beacon != null && comms != null ? current : undefined}
-                                onClick={() => {
-                                    if (confirm && armed !== command.command) {
-                                        setArmed(command.command)
-                                        return
-                                    }
-                                    setArmed(null)
-                                    void send(command)
-                                }}
-                            >
-                                {pending === command.command
+            <div className={styles.rows}>
+                {ROWS.map((row) => (
+                    <div
+                        key={row.label}
+                        className={styles.row}
+                        role='group'
+                        aria-label={row.label}
+                    >
+                        <span className={styles.rowLabel}>{row.label}</span>
+                        {row.buttons.map((button) => {
+                            const { command, confirm } = button
+                            // Which of a pair the satellite is already at. Marked
+                            // rather than disabled: pressing it is harmless, and
+                            // disabled would read as "unavailable" where the truth
+                            // is "already so". Unknown marks neither.
+                            const known =
+                                (button.beacon != null && comms != null) || (button.profile != null && profile != null)
+                            const current =
+                                (button.beacon != null && comms != null && comms.beaconEnabled === button.beacon) ||
+                                (button.profile != null && profile === button.profile)
+                            const text =
+                                pending === command.command
                                     ? '…'
                                     : armed === command.command
-                                      ? `CONFIRM ${label.toUpperCase()}?`
-                                      : label.toUpperCase()}
-                            </button>
-                        )
-                    })}
-                </div>
-                <div className={`${styles.grid} ${styles.profiles}`}>
-                    {PROFILE_BUTTONS.map((profile) => (
-                        <button
-                            key={profile}
-                            type='button'
-                            /*
-                              set_profile is the one that can end a session: moving
-                              to FLIGHT turns the Wi-Fi off, and with it the access
-                              point or network this page reached the satellite over.
-                              Marked destructive so it looks like what it is.
-                            */
-                            className={`${styles.button} ${styles.destructive}`}
-                            disabled={locked}
-                            onClick={() => send({ command: 'set_profile', params: { profile } })}
-                        >
-                            {profile}
-                        </button>
-                    ))}
-                </div>
+                                      ? `CONFIRM ${button.label.toUpperCase()}?`
+                                      : button.label.toUpperCase()
+                            return (
+                                <button
+                                    key={button.label}
+                                    type='button'
+                                    className={`${styles.button} ${button.destructive ? styles.destructive : ''} ${
+                                        current ? styles.current : ''
+                                    } ${row.buttons.length === 1 ? styles.wide : ''}`}
+                                    disabled={locked}
+                                    aria-label={
+                                        button.name != null && text === button.label.toUpperCase()
+                                            ? button.name.toUpperCase()
+                                            : undefined
+                                    }
+                                    aria-pressed={known ? current : undefined}
+                                    onClick={() => {
+                                        if (confirm && armed !== command.command) {
+                                            setArmed(command.command)
+                                            return
+                                        }
+                                        setArmed(null)
+                                        void send(command)
+                                    }}
+                                >
+                                    {text}
+                                </button>
+                            )
+                        })}
+                    </div>
+                ))}
             </div>
             {/* The only thing this panel still says, and it is about the panel
                 rather than about a command. What a command did shows up in the

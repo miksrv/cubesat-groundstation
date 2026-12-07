@@ -6,11 +6,13 @@
  */
 
 import {
+    decodeCommandResult,
     decodeComms,
     decodeDeleteResult,
     decodeHost,
     decodeMission,
     decodeObc,
+    decodePayload,
     decodePhoto,
     decodePhotoRefusal,
     profile
@@ -70,6 +72,36 @@ describe('decodePhotoRefusal', () => {
  * one that has not been updated, and the precedence is what stops it reading a
  * deprecated mirror when the real field is right there.
  */
+describe('decodeCommandResult', () => {
+    const wire = {
+        timestamp: 7,
+        request_id: null,
+        command: 'safe_mode',
+        service: 'obc',
+        status: 'refused',
+        message: 'SAFE is not reachable from CRITICAL',
+        reason_code: null
+    }
+
+    it('reads an answer, a missing id and service included', () => {
+        expect(decodeCommandResult({ ...wire, service: undefined })).toStrictEqual({
+            at: 7,
+            requestId: null,
+            command: 'safe_mode',
+            service: '?',
+            status: 'refused',
+            message: 'SAFE is not reachable from CRITICAL',
+            reasonCode: null
+        })
+    })
+
+    it('drops a status it does not know, and an answer with nothing to say', () => {
+        expect(decodeCommandResult({ ...wire, status: 'maybe' })).toBeNull()
+        expect(decodeCommandResult({ ...wire, message: undefined })).toBeNull()
+        expect(decodeCommandResult({ ...wire, timestamp: undefined })?.at).toBe(0)
+    })
+})
+
 describe('decodeComms', () => {
     const commsWire = {
         timestamp: 1741863600.0,
@@ -236,8 +268,16 @@ describe('decodeHost', () => {
             mode: 'ap',
             ssid: 'CubeSat',
             clients: 1,
-            fallback: true
+            fallback: true,
+            address: null
         })
+    })
+
+    it('reads the address to point a browser at (contract 1.2.0)', () => {
+        expect(
+            host({ mode: 'client', ssid: 'BP_GUEST', clients: null, fallback: false, address: '10.10.0.62' }).network
+                ?.address
+        ).toBe('10.10.0.62')
     })
 
     it('treats a satellite that predates the flag as one that never fell back', () => {
@@ -246,5 +286,24 @@ describe('decodeHost', () => {
 
     it('has no network at all when HOSTD reported none', () => {
         expect(host(undefined).network).toBeNull()
+    })
+})
+
+describe('decodePayload, live video', () => {
+    it('reads the satellite verdict on live video', () => {
+        const status = decodePayload({
+            timestamp: 1,
+            live_video: { permitted: true, active: true, viewers: 1, max_session_sec: 300 }
+        })
+        expect(status.liveVideo).toStrictEqual({ permitted: true, active: true, viewers: 1, maxSessionSec: 300 })
+    })
+
+    it('keeps an undecided verdict undecided rather than reading it as no', () => {
+        const status = decodePayload({ timestamp: 1, live_video: { permitted: null, active: false } })
+        expect(status.liveVideo?.permitted).toBeNull()
+    })
+
+    it('is null from a satellite older than the feature', () => {
+        expect(decodePayload({ timestamp: 1 }).liveVideo).toBeNull()
     })
 })

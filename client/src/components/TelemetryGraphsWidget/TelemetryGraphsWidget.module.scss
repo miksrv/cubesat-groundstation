@@ -1,17 +1,34 @@
+@use '../../styles/mixins' as *;
+
 .panel {
-    height: 100%;
+    @include fill-card;
 }
 
+/* The charts take the height the row gives them: beside the events log they
+   are what sets the row, beside the 3D view on the trip page they stretch to
+   its height. The minimum is two rows of charts at their natural size. */
 .grid {
+    @include fill-rest(238px);
+    overflow: hidden;
     display: grid;
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(3, 1fr);
+    grid-auto-rows: 1fr;
     gap: 10px;
+
+    // A phone gives each card a row of its own: three rows of two at their
+    // natural height, nothing to stretch to.
+    @include breakpoint-mobile {
+        grid-template-columns: repeat(2, 1fr);
+        contain: none;
+        min-height: 0;
+    }
 }
 
 .miniChart {
     display: flex;
     flex-direction: column;
     min-width: 0;
+    min-height: 0;
 }
 
 .miniHeader {
@@ -44,6 +61,7 @@
 }
 
 .miniCanvas {
-    height: 110px;
+    flex: 1 1 auto;
+    min-height: 96px;
     width: 100%;
 }

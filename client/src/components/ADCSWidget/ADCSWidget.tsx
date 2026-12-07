@@ -85,6 +85,13 @@ const ADCSWidget: React.FC<Props> = React.memo(({ adcs, obc, isLoading }) => {
                         value={fmtRate(adcs?.gyro.z)}
                         mono
                     />
+                    {/* The BNO055's own die, not the air: it runs warm of the
+                        room, and the fusion's drift follows it. */}
+                    <StatRow
+                        label='IMU temp'
+                        value={adcs?.imuTemp != null ? `${adcs.imuTemp.toFixed(1)}°C` : '—'}
+                        mono
+                    />
                     {/* "last known" carries the honesty in two words: the
                         coordinates below are real, just not current. */}
                     <StatRow

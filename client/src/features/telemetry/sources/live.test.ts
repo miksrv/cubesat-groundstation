@@ -17,6 +17,9 @@ import mqtt from 'mqtt'
 
 import { TextDecoder, TextEncoder } from 'util'
 
+import { CONTRACT_VERSION } from '../../../contract'
+import { subscribeNotices } from '../../console/notices'
+
 import { LiveSource, REQUEST_ID } from './live'
 
 // jsdom ships neither, and the source decodes every broker payload with them.
@@ -37,12 +40,21 @@ class FakeClient {
     /** mqtt.js' own flag; a test flips it to simulate a dropout. */
     public connected = true
     private message: Handler | null = null
+    private connectHandler: (() => void) | null = null
 
     public on(event: string, handler: (...args: unknown[]) => void): this {
         if (event === 'message') {
             this.message = handler as Handler
         }
+        if (event === 'connect') {
+            this.connectHandler = handler as () => void
+        }
         return this
+    }
+
+    /** The broker accepting the connection. */
+    public fireConnect(): void {
+        this.connectHandler?.()
     }
 
     public subscribe(): this {
@@ -257,10 +269,135 @@ describe('LiveSource, what arrives', () => {
         expect(detail.radio[0].timestamp).toBe(1756018800)
     })
 
+    it('stamps every command with a request id the satellite accepts', async () => {
+        // So its answers on cubesat/command/result can be printed under it.
+        await source.send({ command: 'take_photo' })
+        const sent = JSON.parse(client.published[0].payload) as { request_id: string }
+        expect(sent.request_id).toMatch(/^ui-/)
+        expect(sent.request_id).toMatch(REQUEST_ID)
+    })
+
+    it('echoes a command with its request id, and drops one the satellite would', () => {
+        const seen: unknown[] = []
+        source.subscribeCommands((echo) => seen.push(echo.requestId))
+        client.deliver('cubesat/command', { command: 'take_photo', request_id: 'ui-1' })
+        client.deliver('cubesat/command', { command: 'take_photo', request_id: 'has space' })
+        client.deliver('cubesat/command', { command: 'take_photo' })
+        expect(seen).toEqual(['ui-1', null, null])
+    })
+
+    it('hands a command result to the console, and skips one it cannot read', () => {
+        const seen: unknown[] = []
+        source.subscribeCommandResults((result) => seen.push(result))
+        client.deliver('cubesat/command/result', { status: 'nonsense' })
+        client.deliver('cubesat/command/result', {
+            timestamp: 5,
+            request_id: 'ui-1',
+            command: 'take_photo',
+            service: 'payload',
+            status: 'done',
+            message: 'photo a.jpg, 120 KB',
+            reason_code: null
+        })
+        expect(seen).toEqual([
+            {
+                at: 5,
+                requestId: 'ui-1',
+                command: 'take_photo',
+                service: 'payload',
+                status: 'done',
+                message: 'photo a.jpg, 120 KB',
+                reasonCode: null
+            }
+        ])
+    })
+
     it('treats an empty retained photo as the satellite clearing it', () => {
         const seen: unknown[] = []
         source.subscribePhotos((photo) => seen.push(photo))
         client.deliverBytes('cubesat/payload/photo', new Uint8Array())
         expect(seen).toEqual([null])
+    })
+})
+
+describe('LiveSource, the wire contract', () => {
+    let client: FakeClient
+    let notices: string[]
+    let unsubscribe: () => void
+
+    const satelliteSpeaks = (response: { status: number; body?: unknown } | Error): void => {
+        ;(globalThis as { fetch?: unknown }).fetch = jest.fn(async () => {
+            if (response instanceof Error) {
+                throw response
+            }
+            return {
+                ok: response.status >= 200 && response.status < 300,
+                status: response.status,
+                json: async () => response.body
+            }
+        })
+    }
+
+    /** Connect, and let the contract request settle. */
+    const connect = async (): Promise<void> => {
+        client.fireConnect()
+        await new Promise((resolve) => setTimeout(resolve, 0))
+    }
+
+    beforeEach(() => {
+        client = new FakeClient()
+        ;(mqtt.connect as jest.Mock).mockReturnValue(client as unknown as MqttClient)
+        const source = new LiveSource({ brokerUrl: 'ws://localhost:9001', apiBase: '/api' })
+        source.subscribe(() => undefined)
+        notices = []
+        unsubscribe = subscribeNotices((text) => notices.push(text))
+    })
+
+    afterEach(() => {
+        unsubscribe()
+        delete (globalThis as { fetch?: unknown }).fetch
+    })
+
+    it('says nothing when the satellite speaks the contract this page was built for', async () => {
+        satelliteSpeaks({ status: 200, body: { contract_version: CONTRACT_VERSION } })
+        await connect()
+        expect(fetch).toHaveBeenCalledWith('/api/contract')
+        expect(notices).toStrictEqual([])
+    })
+
+    it('warns once about a different major version, however often it reconnects', async () => {
+        satelliteSpeaks({ status: 200, body: { contract_version: '99.0.0' } })
+        await connect()
+        await connect()
+        expect(notices).toHaveLength(1)
+        expect(notices[0]).toMatch(/Contract mismatch: the satellite speaks 99\.0\.0/)
+    })
+
+    it('says a newer minor version means fields this page will not show', async () => {
+        const [major] = CONTRACT_VERSION.split('.')
+        satelliteSpeaks({ status: 200, body: { contract_version: `${major}.999.0` } })
+        await connect()
+        expect(notices[0]).toMatch(/is newer than this page/)
+    })
+
+    it('says so when the satellite predates the contract endpoint', async () => {
+        satelliteSpeaks({ status: 404 })
+        await connect()
+        expect(notices[0]).toMatch(/does not say which contract it speaks/)
+    })
+
+    it('stays quiet when the satellite cannot be reached or errs', async () => {
+        satelliteSpeaks(new Error('offline'))
+        await connect()
+        satelliteSpeaks({ status: 500 })
+        await connect()
+        expect(notices).toStrictEqual([])
+    })
+})
+
+describe('LiveSource, live video', () => {
+    it('points at the satellite dashboard service, beside the rest of its API', () => {
+        const source = new LiveSource({ brokerUrl: 'ws://localhost:9001', apiBase: '/api' })
+        expect(source.capabilities.liveVideoUrl).toBe('/api/video')
     })
 })

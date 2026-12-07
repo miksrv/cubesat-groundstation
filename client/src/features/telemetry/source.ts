@@ -20,6 +20,7 @@
 import type {
     Command,
     CommandEcho,
+    CommandResult,
     LiveState,
     MissionDetail,
     MissionSummary,
@@ -61,6 +62,10 @@ export interface SourceCapabilities {
     /** Whether radio traffic arrives — false on a replay, so the radio table
      *  is not rendered as a widget that can only ever be empty. */
     radio: boolean
+    /** Where the satellite's live camera video is served (MJPEG, for an
+     *  `<img>`), or absent when there is no satellite behind this source. The
+     *  satellite decides whether it may run: see `PayloadStatus.liveVideo`. */
+    liveVideoUrl?: string
     /** How often {@link TelemetrySource.recentTelemetry} is worth re-reading,
      *  in ms. Absent means the satellite's own cadence (one DHS row per 30 s).
      *  A replay crosses a row every few seconds of wall time, and a chart
@@ -140,6 +145,13 @@ export interface TelemetrySource {
      * itself. A replay source emits nothing — a recording has no command bus.
      */
     subscribeCommands(listener: (echo: CommandEcho) => void): () => void
+
+    /**
+     * What became of commands, from `cubesat/command/result` — whoever sent
+     * them. A response channel: the console prints each one under the command
+     * line it answers. A replay source emits nothing.
+     */
+    subscribeCommandResults(listener: (result: CommandResult) => void): () => void
 
     /**
      * The most recent telemetry rows, newest first.

@@ -86,6 +86,23 @@ const PayloadWidget: React.FC<Props> = React.memo(({ payload, science, obc, isLo
                         }
                         mono
                     />
+                    {/* The air, as the SEN0501 measures it — the one thermometer
+                        on board that reads the environment rather than a chip. */}
+                    <StatRow
+                        label='Air temp'
+                        value={science?.temperature != null ? `${science.temperature.toFixed(1)}°C` : '—'}
+                        mono
+                    />
+                    <StatRow
+                        label='Humidity'
+                        value={science?.humidity != null ? `${science.humidity.toFixed(1)} %` : '—'}
+                        mono
+                    />
+                    <StatRow
+                        label='Pressure'
+                        value={science?.pressure != null ? `${science.pressure.toFixed(1)} hPa` : '—'}
+                        mono
+                    />
                     <StatRow
                         label='Light'
                         value={science?.light != null ? `${science.light.toFixed(0)} lx` : '—'}
