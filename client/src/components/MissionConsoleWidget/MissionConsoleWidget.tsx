@@ -10,6 +10,7 @@ import type {
     TelemetryRecord,
     TelemetrySnapshot
 } from '../../features/telemetry/types'
+import { PROFILES } from '../../features/telemetry/types'
 import { getSource } from '../../features/telemetry/useSource'
 
 import styles from './MissionConsoleWidget.module.scss'
@@ -56,7 +57,8 @@ const HELP_TEXT = [
     '  mission                 - the mission being recorded',
     '  photo                   - take one photograph',
     '  restart <service>       - restart adcs, payload, dhs or comms through HOSTD',
-    '  profile <name>          - HOSTED | DEMO | EXPO | FLIGHT | DIAG | MAINTENANCE',
+    '  profile <name>          - GROUND | FLIGHT | MAINTENANCE',
+    '  reboot                  - reboot the satellite; it comes back in GROUND (~15 s, this page drops)',
     '  safe                    - request SAFE',
     '  recover                 - leave SAFE once the fault is gone',
     '  beacon on|off           - start or stop the scheduled beacon (replies and listening are unaffected)',
@@ -66,8 +68,6 @@ const HELP_TEXT = [
     '  clear                   - clear the console',
     '  help                    - show this message'
 ]
-
-const PROFILES: Profile[] = ['HOSTED', 'DEMO', 'EXPO', 'FLIGHT', 'DIAG', 'MAINTENANCE']
 
 /** The queries COMMS answers itself over the radio; the console answers them
  *  locally, from the same telemetry the rest of the page renders. */
@@ -140,6 +140,10 @@ const parse = (line: string): Parsed => {
             return bare({ command: { command: 'recover' } })
         case 'telemetry':
             return bare({ command: { command: 'get_telemetry' } })
+        // Typed, so already deliberate: no confirmation here, exactly as over
+        // the radio. The Quick Commands button is the one that asks twice.
+        case 'reboot':
+            return bare({ command: { command: 'reboot' } })
         case 'profile': {
             const name = args.join(' ').toUpperCase() as Profile
             // Profiles are data on the satellite, but a typo should fail here
@@ -319,7 +323,7 @@ const MissionConsoleWidget: React.FC<Props> = ({ live, latest, disabled = false 
 
     const print = (text: string | string[]) => {
         // Trimmed from the head: the transcript now carries the bus traffic as
-        // well as what was typed, and an EXPO stand left open all day would
+        // well as what was typed, and a stand left open all day would
         // otherwise grow one array without limit. Oldest lines are the ones to
         // lose — this is a terminal, and the prompt is at the bottom.
         setLines((prev) => [...prev, ...(Array.isArray(text) ? text : [text])].slice(-MAX_LINES))

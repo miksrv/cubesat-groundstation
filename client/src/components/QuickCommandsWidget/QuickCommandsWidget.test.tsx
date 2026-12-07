@@ -2,7 +2,7 @@ import { subscribeNotices } from '../../features/console/notices'
 import { mockComms } from '../../test-fixtures'
 import type { FakeSource } from '../../test-source'
 import { installFakeSource } from '../../test-source'
-import { render, screen, waitFor } from '../../test-utils'
+import { act, render, screen, waitFor } from '../../test-utils'
 
 import QuickCommandsWidget from './QuickCommandsWidget'
 
@@ -61,7 +61,7 @@ describe('QuickCommandsWidget', () => {
     })
 
     it('marks which of the two beacon buttons the satellite is already at', () => {
-        // The profile decides where the beacon starts — off in DEMO and EXPO —
+        // The profile decides where the beacon starts — off in GROUND —
         // so without this the panel offers two buttons and no clue which one
         // would change anything.
         render(<QuickCommandsWidget comms={{ ...mockComms, beaconEnabled: false }} />)
@@ -80,8 +80,46 @@ describe('QuickCommandsWidget', () => {
 
     it('sends set_profile with the profile as a parameter', async () => {
         render(<QuickCommandsWidget />)
-        screen.getByText('EXPO').click()
-        await waitFor(() => expect(source.sent).toEqual([{ command: 'set_profile', params: { profile: 'EXPO' } }]))
+        screen.getByText('FLIGHT').click()
+        await waitFor(() => expect(source.sent).toEqual([{ command: 'set_profile', params: { profile: 'FLIGHT' } }]))
+    })
+
+    it('offers GROUND and FLIGHT, and leaves MAINTENANCE to the console and the CLI', () => {
+        // MAINTENANCE stops every mission service and deafens the radio — a
+        // decision for somebody at a shell, not a button beside TAKE PHOTO.
+        render(<QuickCommandsWidget />)
+        expect(screen.getByText('GROUND')).toBeInTheDocument()
+        expect(screen.getByText('FLIGHT')).toBeInTheDocument()
+        expect(screen.queryByText('MAINTENANCE')).not.toBeInTheDocument()
+        for (const retired of ['HOSTED', 'DEMO', 'EXPO', 'DIAG']) {
+            expect(screen.queryByText(retired)).not.toBeInTheDocument()
+        }
+    })
+
+    it('asks for a second press before it reboots the satellite', async () => {
+        // A reboot takes this page's connection with it, so a single misclick
+        // must not be enough.
+        render(<QuickCommandsWidget />)
+        screen.getByText('REBOOT').click()
+        expect(await screen.findByText('CONFIRM REBOOT?')).toBeInTheDocument()
+        expect(screen.getByRole('alert')).toHaveTextContent(/comes back in GROUND/)
+        expect(source.sent).toEqual([])
+        screen.getByText('CONFIRM REBOOT?').click()
+        await waitFor(() => expect(source.sent).toStrictEqual([{ command: 'reboot' }]))
+    })
+
+    it('disarms the reboot if the second press does not come', async () => {
+        jest.useFakeTimers()
+        try {
+            render(<QuickCommandsWidget />)
+            act(() => screen.getByText('REBOOT').click())
+            expect(screen.getByText('CONFIRM REBOOT?')).toBeInTheDocument()
+            act(() => jest.advanceTimersByTime(5000))
+            expect(screen.getByText('REBOOT')).toBeInTheDocument()
+            expect(source.sent).toEqual([])
+        } finally {
+            jest.useRealTimers()
+        }
     })
 
     it('shows the vocabulary disabled when the source cannot be commanded', () => {
@@ -91,7 +129,8 @@ describe('QuickCommandsWidget', () => {
         render(<QuickCommandsWidget />)
         const takePhoto = screen.getByText('TAKE PHOTO')
         expect(takePhoto).toBeDisabled()
-        expect(screen.getByText('EXPO')).toBeDisabled()
+        expect(screen.getByText('FLIGHT')).toBeDisabled()
+        expect(screen.getByText('REBOOT')).toBeDisabled()
         takePhoto.click()
         expect(source.sent).toEqual([])
     })

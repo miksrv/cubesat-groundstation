@@ -60,6 +60,8 @@ import type {
 } from '../types'
 import { EMPTY_LIVE_STATE } from '../types'
 
+import { decodeRadioLogRow } from './load'
+
 /** Mirrors `cubesat/common/topics.py`. Kept as one table for the same reason it
  *  is one table there: a topic spelled out at a call site is a topic that
  *  eventually gets spelled differently at another one.
@@ -101,8 +103,15 @@ const SUBSCRIBED = Object.values(TOPICS)
  *  which is not running is reported rather than waited on for ever. */
 const DELETE_TIMEOUT_MS = 15_000
 
+/** What the satellite accepts as a `request_id`. Anything else is dropped by
+ *  OBC and HOSTD — and an answer that cannot be correlated is a delete this
+ *  page would wait on until it timed out. Checked here so a malformed id
+ *  fails at the call site instead of going silent on the satellite. */
+export const REQUEST_ID = /^[A-Za-z0-9_.:-]{1,64}$/
+
 /** One delete this page is waiting on. */
 interface PendingDelete {
+    missionId: number
     resolve: () => void
     reject: (cause: Error) => void
     timer: ReturnType<typeof setTimeout>
@@ -132,7 +141,7 @@ export class LiveSource implements TelemetrySource {
     private readonly listeners = new Set<(state: LiveState) => void>()
     private readonly connectionListeners = new Set<(state: ConnectionState) => void>()
     private readonly attitudeListeners = new Set<(sample: AttitudeUpdate) => void>()
-    private readonly photoListeners = new Set<(photo: Photo) => void>()
+    private readonly photoListeners = new Set<(photo: Photo | null) => void>()
     private readonly photoRefusalListeners = new Set<(refusal: PhotoRefusal) => void>()
     private readonly radioListeners = new Set<(event: RadioEvent) => void>()
     private readonly commandListeners = new Set<(echo: CommandEcho) => void>()
@@ -140,6 +149,11 @@ export class LiveSource implements TelemetrySource {
     /** Deletes this page has asked for and not yet had an answer to, by the
      *  `request_id` they went out with. See {@link deleteMission}. */
     private readonly pendingDeletes = new Map<string, PendingDelete>()
+    /** Deletes that timed out unanswered, by `request_id` → mission id. Their
+     *  outcome is unknown, not negative: the command did reach the broker, and
+     *  a recorder that answers late is still telling the truth. */
+    private readonly lateDeletes = new Map<string, number>()
+    private readonly deleteListeners = new Set<(missionId: number) => void>()
 
     public constructor(private readonly options: LiveOptions) {}
 
@@ -172,7 +186,7 @@ export class LiveSource implements TelemetrySource {
         }
     }
 
-    public subscribePhotos(listener: (photo: Photo) => void): () => void {
+    public subscribePhotos(listener: (photo: Photo | null) => void): () => void {
         this.photoListeners.add(listener)
         this.connect()
         return () => {
@@ -204,6 +218,14 @@ export class LiveSource implements TelemetrySource {
         }
     }
 
+    public subscribeDeletes(listener: (missionId: number) => void): () => void {
+        this.deleteListeners.add(listener)
+        this.connect()
+        return () => {
+            this.deleteListeners.delete(listener)
+        }
+    }
+
     public subscribeSnapshots(listener: (snapshot: TelemetrySnapshot) => void): () => void {
         this.snapshotListeners.add(listener)
         this.connect()
@@ -229,13 +251,10 @@ export class LiveSource implements TelemetrySource {
             telemetry: ((body.telemetry ?? []) as unknown[]).map((row) =>
                 decodeTelemetry(row as Record<string, unknown>)
             ),
-            // radio_log names its time column `t`, as attitude does — the
-            // recorder's own epoch, not the ISO second telemetry rows carry.
-            // Mapped to `timestamp` here so a recorded event and a live one are
-            // the same shape by the time any widget sees them.
+            // radio_log rows, not topic payloads: `t` for the instant and `sent`
+            // as SQLite's 0/1 — the same decoder a bundled export goes through.
             radio: ((body.radio ?? []) as unknown[]).flatMap((row) => {
-                const event = row as Record<string, unknown>
-                const decoded = decodeRadio({ ...event, timestamp: event.t })
+                const decoded = decodeRadioLogRow(row as Record<string, unknown>)
                 return decoded ? [decoded] : []
             }),
             attitude: ((body.attitude ?? []) as unknown[]).map((row) => {
@@ -269,17 +288,29 @@ export class LiveSource implements TelemetrySource {
      * The timeout is not a formality. DHS does not run in every profile, and a
      * command published to a service that is not there produces exactly nothing
      * — which without this would be a dialog spinning for ever on a mission that
-     * is still very much on the card.
+     * is still very much on the card. A timeout is worded as what it is, an
+     * unknown outcome: the request stays matchable, and a late success is
+     * announced on {@link subscribeDeletes} so the listing catches up.
      */
     public async deleteMission(id: number): Promise<void> {
-        const requestId = `del_${id}_${Date.now().toString(36)}`
+        // Letters, digits and `_` only, well under 64 characters: inside the
+        // satellite's REQUEST_ID pattern by construction. The random tail keeps
+        // two deletes pressed in the same millisecond apart.
+        const requestId = `del_${id}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`
         await new Promise<void>((resolve, reject) => {
             const pending: PendingDelete = {
+                missionId: id,
                 resolve,
                 reject,
                 timer: setTimeout(() => {
                     this.pendingDeletes.delete(requestId)
-                    reject(new Error('the recorder did not answer — is DHS running in this profile?'))
+                    this.lateDeletes.set(requestId, id)
+                    reject(
+                        new Error(
+                            `the recorder did not answer within ${DELETE_TIMEOUT_MS / 1000} s — the outcome is ` +
+                                'unknown; the list updates if it answers later. Is DHS running?'
+                        )
+                    )
                 }, DELETE_TIMEOUT_MS)
             }
             this.pendingDeletes.set(requestId, pending)
@@ -309,15 +340,32 @@ export class LiveSource implements TelemetrySource {
             : null
     }
 
+    /**
+     * Publish one command, now or not at all.
+     *
+     * Refused outright while the broker is unreachable, and published at QoS 0.
+     * Both for the same reason: mqtt.js keeps a QoS 1 publish that has not been
+     * acknowledged and replays it on reconnect, so a `safe`, a `profile` or a
+     * `delete_mission` pressed during a dropout could reach the satellite
+     * minutes later — after the operator had seen it fail, and possibly after
+     * they had done something else instead. A command on this bus is a request
+     * about *now*; one that cannot go now must say so, not wait.
+     */
     public async send(command: Command): Promise<void> {
+        if (command.requestId != null && !REQUEST_ID.test(command.requestId)) {
+            throw new Error(`request id ${JSON.stringify(command.requestId)} would be dropped by the satellite`)
+        }
         const client = this.connect()
+        if (!client.connected) {
+            throw new Error('not connected to the satellite — the command was not sent')
+        }
         const payload = JSON.stringify({
             command: command.command,
             ...(command.params ? { params: command.params } : {}),
             ...(command.requestId ? { request_id: command.requestId } : {})
         })
         await new Promise<void>((resolve, reject) => {
-            client.publish(TOPICS.command, payload, { qos: 1 }, (error) => (error ? reject(error) : resolve()))
+            client.publish(TOPICS.command, payload, { qos: 0 }, (error) => (error ? reject(error) : resolve()))
         })
     }
 
@@ -331,6 +379,7 @@ export class LiveSource implements TelemetrySource {
             pending.reject(new Error('the connection to the satellite was closed'))
         })
         this.pendingDeletes.clear()
+        this.lateDeletes.clear()
     }
 
     // ── the connection ──────────────────────────────────────────────────────
@@ -340,8 +389,10 @@ export class LiveSource implements TelemetrySource {
             return this.client
         }
         const client = mqtt.connect(this.options.brokerUrl, {
-            // Reconnecting is the normal case, not the exception: EXPO is the
-            // satellite's own access point and a phone walks out of range of it.
+            // Reconnecting is the normal case, not the exception: the satellite
+            // may be its own access point, a phone walks out of range of it,
+            // and a `reboot` takes the broker away for as long as the boot.
+            // Retried for as long as the page is open.
             reconnectPeriod: 2000,
             clean: true
         })
@@ -368,6 +419,14 @@ export class LiveSource implements TelemetrySource {
         if (result?.requestId == null) {
             return
         }
+        const late = this.lateDeletes.get(result.requestId)
+        if (late != null) {
+            this.lateDeletes.delete(result.requestId)
+            if (result.ok) {
+                this.deleteListeners.forEach((listener) => listener(late))
+            }
+            return
+        }
         const pending = this.pendingDeletes.get(result.requestId)
         if (pending == null) {
             // Somebody else's delete, or one from before this page was opened —
@@ -381,8 +440,8 @@ export class LiveSource implements TelemetrySource {
             pending.resolve()
             return
         }
-        // The satellite's own words. It knows why it refused — the profile is
-        // EXPO, the mission is being recorded — and paraphrasing that here would
+        // The satellite's own words. It knows why it refused — its access point
+        // is up, the mission is being recorded — and paraphrasing that here would
         // put a second, worse explanation in front of the operator.
         pending.reject(new Error(result.error ?? `mission ${result.missionId ?? '?'} was not deleted`))
     }
@@ -396,6 +455,14 @@ export class LiveSource implements TelemetrySource {
     }
 
     private onMessage(topic: string, payload: Uint8Array): void {
+        if (payload.length === 0 && topic === TOPICS.payloadPhoto) {
+            // An empty retained payload is how the satellite *clears* the last
+            // photograph — a capture with no mission is deleted once its pixels
+            // have been on the bus. Not malformed JSON to drop: without this
+            // the page keeps showing a photograph that no longer exists.
+            this.photoListeners.forEach((listener) => listener(null))
+            return
+        }
         let raw: Record<string, unknown>
         try {
             raw = JSON.parse(new TextDecoder().decode(payload)) as Record<string, unknown>

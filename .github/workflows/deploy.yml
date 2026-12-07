@@ -1,6 +1,9 @@
-# Deploys the public demo.
+# Deploys the public demo to https://cubesat.miksoft.pro/ — the FTP account's
+# root is that domain's document root, and the build expects to be served from
+# `/` (rsbuild.config.ts → output.assetPrefix).
 #
-# The FTP target is ordinary shared hosting, which is exactly the case that has
+# The FTP target is ordinary shared hosting (Apache: deploy/demo/.htaccess
+# carries the SPA fallback), which is exactly the case that has
 # no backend at all — so the build is PUBLIC_SOURCE=replay: a recorded mission
 # bundled with the page and replayed in a loop. The bundler swaps the data
 # source at build time (see client/rsbuild.config.ts), so this artefact carries
@@ -39,6 +42,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Enable corepack
+        run: corepack enable
+
       - name: Install Node.js
         uses: actions/setup-node@v4
         with:
@@ -53,19 +59,30 @@ jobs:
       - name: Build UI
         # replay: this host has no backend, and the demo is meant to show a real
         # recorded mission rather than a generator's idea of one.
-        env:
-          PUBLIC_SOURCE: replay
         run: |
           export dateNow=$(date +"%Y-%m-%dT%H:%M")
           echo "export const update = '$dateNow'" > update.ts
-          yarn build
+          yarn build:demo
+        working-directory: client
+
+      - name: Check the demo reaches nothing
+        # The replay bundle must carry no MQTT client and no satellite address.
+        run: |
+          if grep -rlE "mqtt\.connect|:9001|cubesat\.local" dist; then
+            echo "the demo build references the satellite" >&2
+            exit 1
+          fi
         working-directory: client
 
       - name: Install LFTP
         run: sudo apt install lftp
 
+      # Certificate verification stays on: the credentials below travel over
+      # this TLS session. (It used to be switched off here; if the host's
+      # certificate does not verify for the FTP hostname, fix the hostname or
+      # the certificate rather than switching verification off again.)
       - name: Configure LFTP
-        run: mkdir ~/.lftp && echo "set ssl:verify-certificate false;" >> ~/.lftp/rc
+        run: mkdir -p ~/.lftp && echo "set ftp:ssl-force true; set ssl:verify-certificate true;" >> ~/.lftp/rc
 
       - name: Load Secrets
         run: echo "machine ${{ secrets.FTP_HOSTNAME }} login ${{ secrets.FTP_USERNAME }} password ${{ secrets.FTP_PASSWORD }}" > ~/.netrc

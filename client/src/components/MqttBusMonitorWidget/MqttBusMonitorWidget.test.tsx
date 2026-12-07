@@ -76,12 +76,12 @@ describe('MqttBusMonitorWidget', () => {
         // pulse out of a stopped unit would be inventing traffic just the same.
         const obc = {
             ...mockLiveState.obc!,
-            profile: 'HOSTED' as const,
+            profile: 'MAINTENANCE' as const,
             subsystems: { watched: ['comms', 'eps'], lost: [] }
         }
-        const hosted = { ...mockLiveState, obc, adcs: null, payload: null, dhs: null, science: null }
-        const { container } = render(<MqttBusMonitorWidget live={hosted} />)
-        // ADCS, PAYLOAD and DHS are off in HOSTED; their labels go grey and
+        const maintenance = { ...mockLiveState, obc, adcs: null, payload: null, dhs: null, science: null }
+        const { container } = render(<MqttBusMonitorWidget live={maintenance} />)
+        // ADCS, PAYLOAD and DHS are off in MAINTENANCE; their labels go grey and
         // their lines are gone.
         expect(container.querySelectorAll('.chipLabelOff')).toHaveLength(3)
         // COMMS, EPS, OBC, HOSTD and DASHBOARD are all reporting, so five

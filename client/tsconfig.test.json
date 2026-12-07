@@ -2,12 +2,14 @@
     "extends": "./tsconfig.json",
     "compilerOptions": {
         "module": "CommonJS",
-        "moduleResolution": "node",
+        "moduleResolution": "bundler",
         "verbatimModuleSyntax": false,
         "esModuleInterop": true,
         "allowSyntheticDefaultImports": true,
         "noUnusedLocals": false,
         "noUnusedParameters": false,
-        "allowImportingTsExtensions": false
+        "allowImportingTsExtensions": false,
+        // TypeScript 6 no longer includes every @types package by default.
+        "types": ["jest"]
     }
 }

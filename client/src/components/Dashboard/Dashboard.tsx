@@ -115,7 +115,12 @@ const Dashboard: React.FC = () => {
             try {
                 const rows = await getSource().recentTelemetry(HISTORY_ROWS)
                 if (!cancelled) {
-                    setHistory(rows)
+                    // Kept as the same array when nothing changed: a replay
+                    // re-reads every second, and a fresh array each time would
+                    // re-render every chart for the same rows.
+                    setHistory((current) =>
+                        current.length === rows.length && current[0]?.timestamp === rows[0]?.timestamp ? current : rows
+                    )
                     setHistoryError(false)
                 }
             } catch {
@@ -132,7 +137,10 @@ const Dashboard: React.FC = () => {
             }
         }
         void read()
-        const timer = setInterval(() => void read(), HISTORY_REFRESH_MS)
+        // The source says how fast its history moves: the satellite's own
+        // cadence by default, the playhead's when the rows are a replay — so a
+        // chart is never ten rows behind the widgets beside it.
+        const timer = setInterval(() => void read(), getSource().capabilities.historyRefreshMs ?? HISTORY_REFRESH_MS)
         return () => {
             cancelled = true
             clearInterval(timer)
@@ -172,7 +180,10 @@ const Dashboard: React.FC = () => {
                 isLoading={connecting}
                 connection={connection}
             />
-            <MissionTimelineBar timeline={timeline} />
+            <MissionTimelineBar
+                timeline={timeline}
+                network={live.host?.network ?? null}
+            />
             {!replaying && historyError && (
                 <div className={styles.errorBanner}>
                     ⚠ The recorded history is unreachable — live telemetry is unaffected
@@ -287,9 +298,10 @@ const Dashboard: React.FC = () => {
                 </div>
                 {/* The radio session log with the flight recorder beside it —
                     what the radio is saying and what DHS is writing down are
-                    the two live journals of the satellite. The row leaves
-                    during a timeline replay (a past has no live link). The log
-                    itself renders only where radio traffic can arrive at all:
+                    the two journals of the satellite. The row stays during a
+                    timeline replay and shows the mission's own `radio_log`
+                    against the playhead. The log renders only where radio
+                    traffic can arrive at all:
                     a source whose recording predates radio_log declares the
                     channel absent rather than delivering an empty table, and
                     the recorder takes the full row. WeatherWidget used to sit

@@ -63,6 +63,10 @@ export const useAttitudeRef = (): React.MutableRefObject<AttitudeUpdate | null> 
     return ref
 }
 
+/** How far back an event's timestamp must jump before the stream is treated
+ *  as rewound rather than as a little out of order. */
+const REWIND_S = 60
+
 /**
  * The radio session log as it happens, newest first, bounded.
  *
@@ -77,7 +81,16 @@ export const useRadioLog = (limit = 100): RadioEvent[] => {
     useEffect(
         () =>
             getSource().subscribeRadio((event) => {
-                setEvents((current) => [event, ...current].slice(0, limit))
+                setEvents((current) =>
+                    // A clock that jumped back by minutes is a source that
+                    // rewound — a replay starting its next lap — and the table
+                    // starts again with it. Kept, the next lap's traffic would
+                    // stack above the last lap's later events, out of order and
+                    // every line twice.
+                    current.length > 0 && event.timestamp < current[0].timestamp - REWIND_S
+                        ? [event]
+                        : [event, ...current].slice(0, limit)
+                )
             }),
         [limit]
     )
@@ -121,7 +134,11 @@ export const captureTimeFromName = (name: string): number | null => {
  */
 export const useCameraShot = (missionId: number | null): CameraShot | null => {
     const photo = useLatestPhoto()
-    const [archived, setArchived] = useState<PhotoFile | null>(null)
+    // Kept with the mission it was listed for. A frame from the previous
+    // mission must not survive a change of mission — captioned with the new
+    // id, or with none, it would claim a photograph for a trip that never took it.
+    const [listed, setListed] = useState<{ missionId: number; file: PhotoFile | null } | null>(null)
+    const archived = listed != null && listed.missionId === missionId ? listed.file : null
 
     useEffect(() => {
         const source = getSource()
@@ -135,7 +152,7 @@ export const useCameraShot = (missionId: number | null): CameraShot | null => {
                 if (!cancelled) {
                     // Newest last: the names embed the UTC capture time and
                     // the satellite lists them sorted.
-                    setArchived(photos[photos.length - 1] ?? null)
+                    setListed({ missionId, file: photos[photos.length - 1] ?? null })
                 }
             })
             .catch(() => {

@@ -63,12 +63,12 @@ describe('ADCSWidget', () => {
         render(
             <ADCSWidget
                 adcs={null}
-                obc={{ ...mockObc, profile: 'HOSTED', subsystems: { watched: ['eps', 'comms'], lost: [] } }}
+                obc={{ ...mockObc, profile: 'MAINTENANCE', subsystems: { watched: ['eps', 'comms'], lost: [] } }}
                 isLoading={false}
             />
         )
         expect(screen.getByText('OFF')).toBeInTheDocument()
-        expect(screen.getByText('not started by HOSTED')).toBeInTheDocument()
+        expect(screen.getByText('not started by MAINTENANCE')).toBeInTheDocument()
     })
 
     it('shows skeleton when loading with no data', () => {

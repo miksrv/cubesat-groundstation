@@ -37,7 +37,7 @@ const STATE_SEVERITY: Record<string, EventSeverity> = {
     NOMINAL: 'success'
 }
 
-/** Enough to fill the panel and to stop an all-night EXPO growing without end. */
+/** Enough to fill the panel and to stop a page left open all night growing without end. */
 export const MAX_EVENTS = 200
 
 const event = (at: number, severity: EventSeverity, message: string, seq: number): ObservedEvent => ({

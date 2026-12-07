@@ -119,7 +119,7 @@ const PayloadWidget: React.FC<Props> = React.memo(({ payload, science, obc, isLo
                             missionPhotos == null
                                 ? '—'
                                 : missionPhotos.active
-                                  ? `running, ${missionPhotos.frames} frames${
+                                  ? `running, ${missionPhotos.frames ?? '—'} frames${
                                         missionPhotos.intervalSec != null ? ` @ ${missionPhotos.intervalSec}s` : ''
                                     }`
                                   : (missionPhotos.reason ?? 'idle')

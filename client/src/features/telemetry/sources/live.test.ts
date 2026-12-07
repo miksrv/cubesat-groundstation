@@ -17,7 +17,7 @@ import mqtt from 'mqtt'
 
 import { TextDecoder, TextEncoder } from 'util'
 
-import { LiveSource } from './live'
+import { LiveSource, REQUEST_ID } from './live'
 
 // jsdom ships neither, and the source decodes every broker payload with them.
 Object.assign(globalThis, { TextEncoder, TextDecoder })
@@ -32,8 +32,10 @@ type Handler = (topic: string, payload: Uint8Array) => void
 const DHS_STATUS = 'cubesat/dhs/status'
 
 class FakeClient {
-    public readonly published: Array<{ topic: string; payload: string }> = []
+    public readonly published: Array<{ topic: string; payload: string; options: unknown }> = []
     public ended = false
+    /** mqtt.js' own flag; a test flips it to simulate a dropout. */
+    public connected = true
     private message: Handler | null = null
 
     public on(event: string, handler: (...args: unknown[]) => void): this {
@@ -47,8 +49,8 @@ class FakeClient {
         return this
     }
 
-    public publish(topic: string, payload: string, _options: unknown, done: (error?: Error) => void): this {
-        this.published.push({ topic, payload })
+    public publish(topic: string, payload: string, options: unknown, done: (error?: Error) => void): this {
+        this.published.push({ topic, payload, options })
         done()
         return this
     }
@@ -56,6 +58,11 @@ class FakeClient {
     public end(): this {
         this.ended = true
         return this
+    }
+
+    /** Bytes as the broker delivers them, for payloads that are not JSON. */
+    public deliverBytes(topic: string, payload: Uint8Array): void {
+        this.message?.(topic, payload)
     }
 
     /** What the broker delivers to the page. */
@@ -106,10 +113,10 @@ describe('LiveSource.deleteMission', () => {
                 ok: false,
                 request_id: requestIdOf(client),
                 mission_id: 8,
-                error: 'deleting a mission is not permitted in EXPO'
+                error: 'deleting a mission is not permitted while the access point is up'
             })
         )
-        await expect(deleting).rejects.toThrow('not permitted in EXPO')
+        await expect(deleting).rejects.toThrow('not permitted while the access point is up')
     })
 
     it('ignores a result that belongs to somebody else', async () => {
@@ -139,10 +146,121 @@ describe('LiveSource.deleteMission', () => {
         }
     })
 
+    it('says a timed-out delete has an unknown outcome, and announces a late success', async () => {
+        // The command reached the broker; a recorder that answers after the
+        // dialog stopped waiting is still telling the truth, and the archive
+        // listing must catch up rather than keep offering a mission that is gone.
+        jest.useFakeTimers()
+        try {
+            const late: number[] = []
+            source.subscribeDeletes((id) => late.push(id))
+            const caught = source.deleteMission(8).catch((cause: Error) => cause)
+            const requestId = requestIdOf(client)
+            jest.advanceTimersByTime(20_000)
+            await expect(caught).resolves.toThrow('outcome is unknown')
+            client.deliver(DHS_STATUS, dhsStatus({ ok: true, request_id: requestId, mission_id: 8 }))
+            expect(late).toEqual([8])
+            // Matched once: the retained status arriving again is not a second delete.
+            client.deliver(DHS_STATUS, dhsStatus({ ok: true, request_id: requestId, mission_id: 8 }))
+            expect(late).toEqual([8])
+        } finally {
+            jest.useRealTimers()
+        }
+    })
+
     it('answers a pending delete when the connection goes away', async () => {
         // A promise that never settles is a dialog that never stops spinning.
         const deleting = source.deleteMission(8)
         source.close()
         await expect(deleting).rejects.toThrow('connection to the satellite was closed')
+    })
+})
+
+describe('LiveSource.send', () => {
+    let client: FakeClient
+    let source: LiveSource
+
+    beforeEach(() => {
+        client = new FakeClient()
+        ;(mqtt.connect as jest.Mock).mockReturnValue(client as unknown as MqttClient)
+        source = new LiveSource({ brokerUrl: 'ws://localhost:9001', apiBase: '/api' })
+    })
+
+    it('refuses a command while the broker is unreachable, rather than queueing it', async () => {
+        // mqtt.js would hold it and publish it on reconnect — a `safe` or a
+        // `profile` arriving minutes after the operator saw it fail.
+        client.connected = false
+        await expect(source.send({ command: 'safe_mode' })).rejects.toThrow('not connected')
+        expect(client.published).toEqual([])
+    })
+
+    it('generates delete request ids the satellite accepts', async () => {
+        // OBC and HOSTD drop any request_id outside [A-Za-z0-9_.:-]{1,64},
+        // and with it the only way to match the recorder's answer.
+        void source.deleteMission(123456789).catch(() => undefined)
+        expect(requestIdOf(client)).toMatch(REQUEST_ID)
+        source.close()
+    })
+
+    it('refuses to send a request id the satellite would drop', async () => {
+        await expect(source.send({ command: 'get_telemetry', requestId: 'has space' })).rejects.toThrow(
+            'would be dropped'
+        )
+        await expect(source.send({ command: 'get_telemetry', requestId: 'x'.repeat(65) })).rejects.toThrow(
+            'would be dropped'
+        )
+        expect(client.published).toEqual([])
+    })
+
+    it('publishes at QoS 0, so nothing is replayed after a reconnect', async () => {
+        await source.send({ command: 'take_photo' })
+        expect(client.published[0].options).toStrictEqual({ qos: 0 })
+    })
+
+    it('fails a delete at once when the broker is unreachable', async () => {
+        client.connected = false
+        await expect(source.deleteMission(8)).rejects.toThrow('not connected')
+    })
+})
+
+describe('LiveSource, what arrives', () => {
+    let client: FakeClient
+    let source: LiveSource
+
+    beforeEach(() => {
+        client = new FakeClient()
+        ;(mqtt.connect as jest.Mock).mockReturnValue(client as unknown as MqttClient)
+        source = new LiveSource({ brokerUrl: 'ws://localhost:9001', apiBase: '/api' })
+    })
+
+    afterEach(() => {
+        delete (globalThis as { fetch?: unknown }).fetch
+    })
+
+    it('reads radio_log rows from the archive with sent as SQLite 0/1', async () => {
+        // The topic's decoder wants a JSON boolean, so a failed transmit read
+        // through it came out as unknown and was never shown as failed.
+        ;(globalThis as { fetch?: unknown }).fetch = jest.fn(async () => ({
+            ok: true,
+            json: async () => ({
+                mission: { id: 3, profile: 'FLIGHT', started_at: '2026-08-24T07:00:00Z' },
+                telemetry: [],
+                attitude: [],
+                radio: [
+                    { t: 1756018800, direction: 'tx', kind: 'beacon', text: 'b=50', sent: 0 },
+                    { t: 1756018830, direction: 'tx', kind: 'beacon', text: 'b=49', sent: 1 }
+                ]
+            })
+        }))
+        const detail = await source.loadMission(3)
+        expect(detail.radio.map((event) => event.sent)).toEqual([false, true])
+        expect(detail.radio[0].timestamp).toBe(1756018800)
+    })
+
+    it('treats an empty retained photo as the satellite clearing it', () => {
+        const seen: unknown[] = []
+        source.subscribePhotos((photo) => seen.push(photo))
+        client.deliverBytes('cubesat/payload/photo', new Uint8Array())
+        expect(seen).toEqual([null])
     })
 })

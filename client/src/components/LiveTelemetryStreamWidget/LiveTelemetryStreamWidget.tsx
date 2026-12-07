@@ -43,7 +43,7 @@ const buildLines = (r: TelemetryRecord): StreamLine[] => {
         ['EPS Battery Level', r.battery != null ? `${r.battery.toFixed(1)}%` : null],
         ['ADCS Roll', r.roll != null ? `${r.roll.toFixed(2)}°` : null],
         ['ADCS Pitch', r.pitch != null ? `${r.pitch.toFixed(2)}°` : null],
-        ['ADCS Fix', r.gnss.fix === true ? `${r.gnss.satellites ?? 0} satellites` : 'none'],
+        ['ADCS Fix', r.gnss.fix === true ? `${r.gnss.satellites ?? '—'} satellites` : 'none'],
         ['OBC CPU Usage', r.cpuPercent != null ? `${r.cpuPercent.toFixed(1)}%` : null],
         ['OBC RAM Usage', r.ramPercent != null ? `${r.ramPercent.toFixed(1)}%` : null],
         ['OBC State', r.obcState],

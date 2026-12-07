@@ -10,10 +10,13 @@ import type { RadioEvent } from '../types'
 
 import type { Recording } from './replay'
 
-/** One `radio_log` row as an export carries it: `t` for the instant, `sent`
- *  as SQLite's 0/1. Rows that cannot name a direction are dropped, exactly as
- *  DHS refuses them on the recording side. */
-const radioEvent = (row: Record<string, unknown>): RadioEvent | null => {
+/** One `radio_log` row — as an export carries it and as the dashboard's REST
+ *  serves it: `t` for the instant, `sent` as SQLite's INTEGER 0/1. Rows that
+ *  cannot name a direction are dropped, exactly as DHS refuses them on the
+ *  recording side. The one decoder for that table: the live topic's `sent` is
+ *  a JSON boolean, and reading a row with the topic's decoder turned every
+ *  failed transmit into an unknown one. */
+export const decodeRadioLogRow = (row: Record<string, unknown>): RadioEvent | null => {
     const direction = row.direction
     if (direction !== 'rx' && direction !== 'tx') {
         return null
@@ -49,6 +52,6 @@ export const loadRecording = (raw: Record<string, unknown>): Recording => ({
         }
     }),
     radio: ((raw.radio ?? []) as unknown[])
-        .map((row) => radioEvent(row as Record<string, unknown>))
+        .map((row) => decodeRadioLogRow(row as Record<string, unknown>))
         .filter((event): event is RadioEvent => event != null)
 })

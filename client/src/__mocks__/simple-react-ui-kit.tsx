@@ -1,7 +1,12 @@
 import React from 'react'
 
-export const Badge: React.FC<{ label?: React.ReactNode; className?: string }> = ({ label }) => (
-    <span data-testid='badge'>{label}</span>
+export const Badge: React.FC<{ label?: React.ReactNode; className?: string }> = ({ label, className }) => (
+    <span
+        data-testid='badge'
+        className={className}
+    >
+        {label}
+    </span>
 )
 
 export const Button: React.FC<

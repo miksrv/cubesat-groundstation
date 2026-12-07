@@ -63,13 +63,19 @@ const obcBadgeClass = (state: string): string => {
     switch (state) {
         case 'NOMINAL':
             return styles.badgeNominal
+        // The bring-up states, STANDBY included: waiting, not wrong.
         case 'BOOT':
+        case 'STANDBY':
         case 'DEPLOY':
             return styles.badgeBoot
         case 'LOW_POWER':
             return styles.badgeLowPower
         case 'SAFE':
             return styles.badgeSafe
+        // The one state permitted to power the host off. It must not render
+        // in the neutral grey an unknown state gets.
+        case 'CRITICAL':
+            return styles.badgeCritical
         default:
             return styles.badgeUnknown
     }

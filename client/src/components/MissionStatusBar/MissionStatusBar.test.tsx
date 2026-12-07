@@ -40,6 +40,33 @@ describe('MissionStatusBar', () => {
         expect(screen.getAllByText('NOMINAL').length).toBeGreaterThan(0)
     })
 
+    it('gives CRITICAL its own badge, never the grey an unknown state gets', () => {
+        const { container } = render(
+            <MissionStatusBar
+                live={{ ...mockLiveState, obc: { ...mockLiveState.obc!, status: 'CRITICAL' } }}
+                latest={mockRecord}
+                orbit={mockOrbit}
+                isLoading={false}
+                connection={'online'}
+            />
+        )
+        expect(container.querySelector('.badgeCritical')).toHaveTextContent('CRITICAL')
+        expect(container.querySelector('.badgeUnknown')).toBeNull()
+    })
+
+    it('shows STANDBY as a bring-up state', () => {
+        const { container } = render(
+            <MissionStatusBar
+                live={{ ...mockLiveState, obc: { ...mockLiveState.obc!, status: 'STANDBY' } }}
+                latest={mockRecord}
+                orbit={mockOrbit}
+                isLoading={false}
+                connection={'online'}
+            />
+        )
+        expect(container.querySelector('.badgeBoot')).toHaveTextContent('STANDBY')
+    })
+
     it('renders the formatted mission time from the recorded uptime', () => {
         render(
             <MissionStatusBar

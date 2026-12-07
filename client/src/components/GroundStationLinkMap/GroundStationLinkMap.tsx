@@ -3,7 +3,7 @@ import { CircleMarker, MapContainer, Marker, Polyline, TileLayer, Tooltip, useMa
 import L from 'leaflet'
 import { Container, Skeleton } from 'simple-react-ui-kit'
 
-import type { AdcsStatus, CommsStatus, HostStatus } from '../../features/telemetry/types'
+import type { AdcsStatus, CommsStatus, HostNetwork, HostStatus } from '../../features/telemetry/types'
 import StatRow from '../common/StatRow/StatRow'
 
 import 'leaflet/dist/leaflet.css'
@@ -30,12 +30,17 @@ const satelliteIcon = L.divIcon({
     iconAnchor: [20, 20]
 })
 
-// Component to update map center when position changes
-const MapUpdater: React.FC<{ lat: number; lng: number }> = ({ lat, lng }) => {
+// Follows the satellite while it has a fix, and leaves the view where it was
+// when it has none — a lost fix is not a reason to fly the map to 0,0.
+const MapUpdater: React.FC<{ position: [number, number] | null }> = ({ position }) => {
     const map = useMap()
+    const lat = position?.[0]
+    const lng = position?.[1]
 
     React.useEffect(() => {
-        map.setView([lat, lng], map.getZoom(), { animate: true })
+        if (lat != null && lng != null) {
+            map.setView([lat, lng], map.getZoom(), { animate: true })
+        }
     }, [lat, lng, map])
 
     return null
@@ -118,6 +123,19 @@ const splitAtAntimeridian = (points: Array<[number, number]>): Array<Array<[numb
     return segments.filter((segment) => segment.length > 1)
 }
 
+/**
+ * The Wi-Fi mode in words. An access point raised because no known network
+ * connected says so: it is the satellite asking to be found, not a profile
+ * somebody chose, and the two call for different things from whoever is
+ * looking at the page.
+ */
+const wifiLabel = (network: HostNetwork): string => {
+    if (network.mode === 'ap') {
+        return network.fallback ? 'AP (fallback)' : 'access point'
+    }
+    return network.mode
+}
+
 const GroundStationLinkMap: React.FC<Props> = React.memo(({ adcs, comms, host, isLoading }) => {
     const showSkeleton = isLoading && !adcs
 
@@ -128,13 +146,17 @@ const GroundStationLinkMap: React.FC<Props> = React.memo(({ adcs, comms, host, i
       satellite somewhere it is not. And 0,0 is a real place in the Gulf of
       Guinea, which is exactly what this receiver reports when it has nothing.
     */
-    const hasFix = adcs?.gnss.fix === true
-    const currentLat = hasFix ? (adcs?.gnss.lat ?? 0) : 0
-    const currentLng = hasFix ? (adcs?.gnss.lon ?? 0) : 0
-    const currentAlt = hasFix ? (adcs?.gnss.alt ?? 0) : 0
+    const gnss = adcs?.gnss
+    const position: [number, number] | null =
+        gnss?.fix === true && gnss.lat != null && gnss.lon != null ? [gnss.lat, gnss.lon] : null
+    const currentLat = position?.[0] ?? null
+    const currentLng = position?.[1] ?? null
+    // Null when the receiver did not report one: a withheld altitude is drawn
+    // as a dash, never as sea level.
+    const currentAlt = position != null ? (gnss?.alt ?? null) : null
 
     const linkSegments = useMemo(() => {
-        if (currentLat === 0 && currentLng === 0) {
+        if (currentLat == null || currentLng == null) {
             return []
         }
         const points = greatCirclePoints(currentLat, currentLng, GROUND_STATION.lat, GROUND_STATION.lon)
@@ -146,10 +168,10 @@ const GroundStationLinkMap: React.FC<Props> = React.memo(({ adcs, comms, host, i
     // and feeding it metres once inflated a 116 m walk into a 116 km orbit.
     const footprintRadius = useMemo(() => {
         const earthRadius = 6371 // km
-        const altKm = currentAlt / 1000
-        if (altKm <= 0) {
+        if (currentAlt == null || currentAlt <= 0) {
             return 500
         }
+        const altKm = currentAlt / 1000
         const radius = Math.sqrt(2 * earthRadius * altKm + altKm * altKm)
         return Math.min(radius, 3000)
     }, [currentAlt])
@@ -172,7 +194,9 @@ const GroundStationLinkMap: React.FC<Props> = React.memo(({ adcs, comms, host, i
         >
             <div className={styles.mapWrapper}>
                 <MapContainer
-                    center={[currentLat, currentLng]}
+                    // Where the map opens before any fix: the ground station,
+                    // a real place this page knows, rather than 0,0.
+                    center={position ?? [GROUND_STATION.lat, GROUND_STATION.lon]}
                     zoom={3}
                     className={styles.map}
                     scrollWheelZoom={false}
@@ -181,10 +205,7 @@ const GroundStationLinkMap: React.FC<Props> = React.memo(({ adcs, comms, host, i
                 >
                     <TileLayer url='https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png' />
 
-                    <MapUpdater
-                        lat={currentLat}
-                        lng={currentLng}
-                    />
+                    <MapUpdater position={position} />
 
                     {linkSegments.map((segment, idx) => (
                         <Polyline
@@ -194,9 +215,9 @@ const GroundStationLinkMap: React.FC<Props> = React.memo(({ adcs, comms, host, i
                         />
                     ))}
 
-                    {currentLat !== 0 && currentLng !== 0 && (
+                    {position != null && (
                         <CircleMarker
-                            center={[currentLat, currentLng]}
+                            center={position}
                             // Display floor only: a walking-height footprint is
                             // under a pixel, and an invisible marker reads as a
                             // missing satellite rather than a low one.
@@ -205,9 +226,9 @@ const GroundStationLinkMap: React.FC<Props> = React.memo(({ adcs, comms, host, i
                         />
                     )}
 
-                    {currentLat !== 0 && currentLng !== 0 && (
+                    {position != null && (
                         <Marker
-                            position={[currentLat, currentLng]}
+                            position={position}
                             icon={satelliteIcon}
                         >
                             <Tooltip
@@ -217,7 +238,7 @@ const GroundStationLinkMap: React.FC<Props> = React.memo(({ adcs, comms, host, i
                                 className={styles.tooltip}
                             >
                                 <div className={styles.tooltipContent}>
-                                    <div>Alt: {currentAlt?.toFixed(1)} m</div>
+                                    <div>Alt: {currentAlt != null ? `${currentAlt.toFixed(1)} m` : '—'}</div>
                                 </div>
                             </Tooltip>
                         </Marker>
@@ -292,16 +313,16 @@ const GroundStationLinkMap: React.FC<Props> = React.memo(({ adcs, comms, host, i
                     </div>
                 </div>
                 {/*
-                  The other link. HOSTD owns the Wi-Fi — the profile decides
-                  whether the satellite is a client, its own access point (EXPO)
-                  or offline (FLIGHT) — and until now none of that reached the
-                  page: a satellite that had dropped to AP mode looked identical
-                  to one on the house network.
+                  The other link. HOSTD owns the Wi-Fi — in GROUND the satellite
+                  joins a known network and raises its own access point only if
+                  none connects (the fallback), in FLIGHT it is offline — and
+                  until now none of that reached the page: a satellite that had
+                  dropped to AP mode looked identical to one on the house network.
                 */}
                 <div className={styles.coords}>
                     <div className={styles.coord}>
                         <span>Wi-Fi</span>
-                        <b>{host?.network ? (host.network.mode === 'ap' ? 'access point' : host.network.mode) : '—'}</b>
+                        <b>{host?.network ? wifiLabel(host.network) : '—'}</b>
                     </div>
                     <div className={styles.coord}>
                         <span>SSID</span>

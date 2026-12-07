@@ -1,5 +1,6 @@
 import React from 'react'
 
+import type { HostNetwork } from '../../features/telemetry/types'
 import { missionTime, utcClock } from '../../features/timeline/labels'
 import type { Timeline } from '../../features/timeline/useTimeline'
 import MissionArchiveDialog from '../MissionArchiveDialog/MissionArchiveDialog'
@@ -8,6 +9,8 @@ import styles from './MissionTimelineBar.module.scss'
 
 interface Props {
     timeline: Timeline
+    /** The live satellite's Wi-Fi, for the archive dialog's delete fence. */
+    network?: HostNetwork | null
 }
 
 /**
@@ -20,7 +23,7 @@ interface Props {
  * can also delete needs room for what a mission recorded and for a confirmation
  * step, and neither belongs in a strip of chrome.
  */
-const MissionTimelineBar: React.FC<Props> = ({ timeline }) => {
+const MissionTimelineBar: React.FC<Props> = ({ timeline, network = null }) => {
     // The bar looks the same whether or not the archive is open: the dialog is
     // a layer over the page, so the chrome underneath it should not rearrange
     // itself behind the operator's back and then rearrange back on cancel.
@@ -41,6 +44,7 @@ const MissionTimelineBar: React.FC<Props> = ({ timeline }) => {
                         onPick={timeline.pick}
                         onDelete={timeline.remove}
                         onClose={timeline.exit}
+                        network={network}
                     />
                 )}
             </div>
@@ -91,7 +95,7 @@ const MissionTimelineBar: React.FC<Props> = ({ timeline }) => {
         <div className={`${styles.bar} ${styles.active}`}>
             <span className={styles.replayBadge}>REPLAY</span>
             <span className={styles.missionId}>
-                #{mission.id} {mission.label ?? mission.profile}
+                #{mission.id} {mission.label ?? mission.profile ?? 'unknown profile'}
             </span>
             {purged && (
                 <span className={styles.hint}>

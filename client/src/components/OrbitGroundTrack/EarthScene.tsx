@@ -78,9 +78,14 @@ const fitOrbitalPlaneRing = (
 }
 
 /** Fallback ring built from the independently-simulated /orbit elements, used only when there isn't enough real ground-track data yet to fit a plane. */
-const fallbackOrbitRing = (orbit: OrbitState | null, radius: number, segments = 128): THREE.Vector3[] => {
-    const inclinationRad = ((orbit?.inclinationDeg ?? 51.6) * Math.PI) / 180
-    const raanRad = ((orbit?.raanDeg ?? 0) * Math.PI) / 180
+const fallbackOrbitRing = (
+    inclinationDeg: number,
+    raanDeg: number,
+    radius: number,
+    segments = 128
+): THREE.Vector3[] => {
+    const inclinationRad = (inclinationDeg * Math.PI) / 180
+    const raanRad = (raanDeg * Math.PI) / 180
 
     const raw: THREE.Vector3[] = []
     for (let i = 0; i <= segments; i++) {
@@ -100,8 +105,18 @@ interface OrbitRingProps {
 }
 
 const OrbitRing: React.FC<OrbitRingProps> = ({ orbit, latest, history }) => {
+    // Only the fields the ring is built from. `orbit` is a fresh object every
+    // second (the simulated position moves), and depending on it rebuilt 129
+    // vectors and a Line geometry each time for a ring that had not changed.
+    const inclinationDeg = orbit?.inclinationDeg ?? 51.6
+    const raanDeg = orbit?.raanDeg ?? 0
+    const simulatedAltitudeKm = orbit?.altitudeKm ?? null
+    // The receiver reports metres; the ring wants kilometres. Read as km, a
+    // 150 m walk put the ring 150 km up.
+    const gnssAltitudeM = latest?.gnss.alt ?? null
+
     const points = useMemo(() => {
-        const altitudeKm = latest?.gnss.alt ?? orbit?.altitudeKm ?? 500
+        const altitudeKm = gnssAltitudeM != null ? gnssAltitudeM / 1000 : (simulatedAltitudeKm ?? 500)
         const radius = EARTH_RADIUS * (1 + altitudeKm / EARTH_REAL_RADIUS_KM)
 
         // Fit the ring through the actual ground track (oldest vs. newest valid
@@ -120,8 +135,8 @@ const OrbitRing: React.FC<OrbitRingProps> = ({ orbit, latest, history }) => {
             }
         }
 
-        return fallbackOrbitRing(orbit, radius)
-    }, [orbit, latest?.gnss.alt, history])
+        return fallbackOrbitRing(inclinationDeg, raanDeg, radius)
+    }, [inclinationDeg, raanDeg, simulatedAltitudeKm, gnssAltitudeM, history])
 
     return (
         <Line

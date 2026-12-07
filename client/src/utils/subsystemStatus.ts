@@ -138,7 +138,7 @@ export const getAdcsStatus = (live: LiveState): SubsystemStatus => {
     if (adcs.gnss.fix !== true) {
         return { key: 'ADCS', label: 'ADCS', status: 'WARN', detail: 'no GNSS fix' }
     }
-    return { key: 'ADCS', label: 'ADCS', status: 'OK', detail: `${adcs.gnss.satellites ?? 0} satellites` }
+    return { key: 'ADCS', label: 'ADCS', status: 'OK', detail: `${adcs.gnss.satellites ?? '—'} satellites` }
 }
 
 /** Mission states that are themselves the warning. */
@@ -212,7 +212,7 @@ export const getDhsStatus = (live: LiveState): SubsystemStatus => {
     if (!dhs) {
         return { key: 'DHS', label: 'DHS', status: 'UNKNOWN', detail: 'not reporting' }
     }
-    if (dhs.attitude && dhs.attitude.buffered > 0) {
+    if (dhs.attitude?.buffered != null && dhs.attitude.buffered > 0) {
         // The number that says a card has stopped accepting writes while the
         // recorder is still, correctly, alive.
         return {
@@ -222,7 +222,7 @@ export const getDhsStatus = (live: LiveState): SubsystemStatus => {
             detail: `${dhs.attitude.buffered} samples held — writes failing`
         }
     }
-    if (dhs.radio && dhs.radio.buffered > 0) {
+    if (dhs.radio?.buffered != null && dhs.radio.buffered > 0) {
         // The same claim for the radio log: events heard but not yet on disk.
         return {
             key: 'DHS',

@@ -4,8 +4,8 @@
  * This is the one thing on the dashboard that is not the satellite. It comes
  * from `api.meteo.miksoft.pro` over the public internet — which is fine on the
  * desk and on a static demo, and **is not available where the satellite
- * usually is**: in `EXPO` it is its own access point with no uplink, and in
- * `FLIGHT` there is no network at all.
+ * usually is**: when `GROUND` falls back to its own access point there is no
+ * uplink, and in `FLIGHT` there is no network at all.
  *
  * So the failure is a first-class state rather than a spinner that never ends.
  * A panel stuck loading reads as a broken dashboard; "no internet on this

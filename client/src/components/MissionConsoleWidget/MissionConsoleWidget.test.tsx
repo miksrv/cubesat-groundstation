@@ -94,7 +94,7 @@ describe('MissionConsoleWidget', () => {
                 timestamp: 1741863600,
                 requestId: 'req-7',
                 obcState: 'NOMINAL',
-                profile: 'DEMO',
+                profile: 'GROUND',
                 missionId: 42,
                 eps: mockLiveState.eps,
                 adcs: mockLiveState.adcs,
@@ -181,8 +181,8 @@ describe('MissionConsoleWidget', () => {
                 latest={mockTelemetryRecord}
             />
         )
-        runCommand('profile expo')
-        await waitFor(() => expect(source.sent).toEqual([{ command: 'set_profile', params: { profile: 'EXPO' } }]))
+        runCommand('profile ground')
+        await waitFor(() => expect(source.sent).toEqual([{ command: 'set_profile', params: { profile: 'GROUND' } }]))
         // Nothing is printed on the way out. The line appears when the command
         // comes back off the bus — see the echo tests below.
         expect(screen.queryByText(/set_profile published/)).not.toBeInTheDocument()
@@ -200,9 +200,9 @@ describe('MissionConsoleWidget', () => {
             />
         )
         act(() => {
-            source.emitCommand({ at: 1741863600, command: 'set_profile', params: { profile: 'EXPO' } })
+            source.emitCommand({ at: 1741863600, command: 'set_profile', params: { profile: 'FLIGHT' } })
         })
-        expect(await screen.findByText('→ set_profile profile=EXPO')).toBeInTheDocument()
+        expect(await screen.findByText('→ set_profile profile=FLIGHT')).toBeInTheDocument()
     })
 
     it('prints a bus command with no parameters as the verb alone', async () => {
@@ -244,6 +244,8 @@ describe('MissionConsoleWidget', () => {
         runCommand('help')
         expect(await screen.findByText(/same lines work over the Meshtastic uplink/)).toBeInTheDocument()
         expect(screen.getByText(/beacon on\|off/)).toBeInTheDocument()
+        expect(screen.getByText(/GROUND \| FLIGHT \| MAINTENANCE/)).toBeInTheDocument()
+        expect(screen.getByText(/reboot\s+- reboot the satellite/)).toBeInTheDocument()
         expect(screen.getByText(/pos\s+- position/)).toBeInTheDocument()
     })
 
@@ -356,6 +358,58 @@ describe('MissionConsoleWidget', () => {
         )
         runCommand('profile orbit')
         expect(await screen.findByText(/Unknown profile/)).toBeInTheDocument()
+        expect(source.sent).toEqual([])
+    })
+
+    it('refuses the profiles the satellite retired', async () => {
+        // HOSTED, DEMO, EXPO and DIAG were folded into GROUND. A muscle-memory
+        // `profile demo` must fail here, naming the three that exist.
+        render(
+            <MissionConsoleWidget
+                live={mockLiveState}
+                latest={mockTelemetryRecord}
+            />
+        )
+        runCommand('profile demo')
+        expect(await screen.findByText('Unknown profile. One of: GROUND, FLIGHT, MAINTENANCE')).toBeInTheDocument()
+        expect(source.sent).toEqual([])
+    })
+
+    it('accepts maintenance, which only the console and the CLI offer', async () => {
+        render(
+            <MissionConsoleWidget
+                live={mockLiveState}
+                latest={mockTelemetryRecord}
+            />
+        )
+        runCommand('profile maintenance')
+        await waitFor(() =>
+            expect(source.sent).toEqual([{ command: 'set_profile', params: { profile: 'MAINTENANCE' } }])
+        )
+    })
+
+    it('sends reboot as a bare verb, like the radio does', async () => {
+        render(
+            <MissionConsoleWidget
+                live={mockLiveState}
+                latest={mockTelemetryRecord}
+            />
+        )
+        runCommand('reboot')
+        await waitFor(() => expect(source.sent).toStrictEqual([{ command: 'reboot' }]))
+    })
+
+    it('refuses reboot with arguments rather than guessing what was meant', async () => {
+        // `reboot obc` was the old console's invention; the satellite reboots
+        // the whole host or nothing.
+        render(
+            <MissionConsoleWidget
+                live={mockLiveState}
+                latest={mockTelemetryRecord}
+            />
+        )
+        runCommand('reboot obc')
+        expect(await screen.findByText('reboot takes no arguments')).toBeInTheDocument()
         expect(source.sent).toEqual([])
     })
 })

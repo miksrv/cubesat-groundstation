@@ -91,7 +91,7 @@ const ADCSWidget: React.FC<Props> = React.memo(({ adcs, obc, isLoading }) => {
                         label='GNSS'
                         value={
                             adcs?.gnss.fix === true
-                                ? `fix, ${adcs.gnss.satellites ?? 0} satellites`
+                                ? `fix, ${adcs.gnss.satellites ?? '—'} satellites`
                                 : 'no fix — last known'
                         }
                         accent={adcs?.gnss.fix === true ? 'default' : 'orange'}

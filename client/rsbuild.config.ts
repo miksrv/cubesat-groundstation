@@ -15,6 +15,15 @@ import { pluginSass } from '@rsbuild/plugin-sass'
  */
 const SOURCE = process.env.PUBLIC_SOURCE === 'replay' ? 'replay' : 'live'
 
+/**
+ * Where `yarn dev` sends `/api`: the satellite's dashboard service. It listens
+ * on 80 by default (`DASHBOARD_PORT` on the satellite), and a copy run on a
+ * laptop sets a port above 1024 — so the same variable picks it here.
+ * `DASHBOARD_URL` overrides both, e.g. `DASHBOARD_URL=http://cubesat.local`
+ * to develop against the real satellite.
+ */
+const DASHBOARD_URL = process.env.DASHBOARD_URL || `http://localhost:${process.env.DASHBOARD_PORT || 80}`
+
 export default defineConfig({
     plugins: [pluginReact(), pluginSass()],
     html: {
@@ -26,7 +35,7 @@ export default defineConfig({
             // The dashboard service on the satellite. Only the archive goes over
             // HTTP — live telemetry arrives over the broker's own WebSocket
             // listener, which needs no proxy.
-            '/api': { target: 'http://localhost:8080', changeOrigin: true }
+            '/api': { target: DASHBOARD_URL, changeOrigin: true }
         }
     },
     source: {
@@ -44,6 +53,11 @@ export default defineConfig({
         }
     },
     output: {
-        copy: [{ from: 'public/.htaccess', to: '' }]
+        // The demo is served from the root of its own domain
+        // (cubesat.miksoft.pro), so asset URLs stay absolute from `/` — the
+        // default, spelled out because a sub-path deploy would need it changed.
+        assetPrefix: '/',
+        // Apache's SPA fallback, for the static demo host only. See the file.
+        copy: SOURCE === 'replay' ? [{ from: 'deploy/demo/.htaccess', to: '' }] : []
     }
 })

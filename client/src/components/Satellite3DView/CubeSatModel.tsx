@@ -1,4 +1,4 @@
-import React, { useMemo, useRef } from 'react'
+import React, { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 
 import { Billboard, Line, Text } from '@react-three/drei'
@@ -132,29 +132,39 @@ const Body: React.FC = () => {
     )
 }
 
+const TRIPOD_AXES: Array<{ dir: [number, number, number]; color: string; label: string }> = [
+    { dir: [AXIS_LEN, 0, 0], color: AXIS.x, label: 'X' },
+    { dir: [0, AXIS_LEN, 0], color: AXIS.y, label: 'Y' },
+    { dir: [0, 0, AXIS_LEN], color: AXIS.z, label: 'Z' }
+]
+
 const AxisTripod: React.FC = () => {
-    const axes: Array<{ dir: [number, number, number]; color: string; label: string }> = [
-        { dir: [AXIS_LEN, 0, 0], color: AXIS.x, label: 'X' },
-        { dir: [0, AXIS_LEN, 0], color: AXIS.y, label: 'Y' },
-        { dir: [0, 0, AXIS_LEN], color: AXIS.z, label: 'Z' }
-    ]
+    // Built once and disposed on unmount. A `new ArrowHelper` inside the
+    // render allocated three geometries and materials per render and released
+    // none of them — GPU memory that grew with every attitude update.
+    const arrows = useMemo(
+        () =>
+            TRIPOD_AXES.map(
+                (axis) =>
+                    new THREE.ArrowHelper(
+                        new THREE.Vector3(...axis.dir).normalize(),
+                        new THREE.Vector3(0, 0, 0),
+                        AXIS_LEN,
+                        axis.color,
+                        0.12,
+                        0.07
+                    )
+            ),
+        []
+    )
+    useEffect(() => () => arrows.forEach((arrow) => arrow.dispose()), [arrows])
+    const axes = TRIPOD_AXES
 
     return (
         <>
-            {axes.map((axis) => (
+            {axes.map((axis, index) => (
                 <group key={axis.label}>
-                    <primitive
-                        object={
-                            new THREE.ArrowHelper(
-                                new THREE.Vector3(...axis.dir).normalize(),
-                                new THREE.Vector3(0, 0, 0),
-                                AXIS_LEN,
-                                axis.color,
-                                0.12,
-                                0.07
-                            )
-                        }
-                    />
+                    <primitive object={arrows[index]} />
                     {/* Billboarded, for the reason `CompassRing` billboards its
                         cardinal letters: the letter's *position* is the claim
                         about direction, its facing is only legibility. A flat

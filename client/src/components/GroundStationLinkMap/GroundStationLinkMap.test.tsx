@@ -92,7 +92,7 @@ describe('GroundStationLinkMap', () => {
     })
 
     it('shows a beacon that is off as off, and the receiver as still listening and answering', () => {
-        // The DEMO/EXPO case since 2026-09-01: the profile starts the beacon off,
+        // The GROUND case since 2026-09-01: the profile starts the beacon off,
         // and this panel is where an operator checks whether the satellite is
         // quiet (a setting) or deaf (a different profile entirely). The two rows
         // must not read the same — and since 2026-09-03 the quiet one is
@@ -115,15 +115,16 @@ describe('GroundStationLinkMap', () => {
     })
 
     it('shows the Wi-Fi half of the link, which HOSTD owns', () => {
-        // In FLIGHT the Wi-Fi is off, in EXPO the satellite is its own access
-        // point — until these rows existed the page could not tell the two apart.
+        // In FLIGHT the Wi-Fi is off, in GROUND the satellite may be its own
+        // access point — until these rows existed the page could not tell the
+        // two apart.
         render(
             <GroundStationLinkMap
                 adcs={mockAdcs}
                 comms={mockComms}
                 host={{
                     ...mockHost,
-                    network: { mode: 'ap', ssid: 'CubeSat', clients: 3 }
+                    network: { mode: 'ap', ssid: 'CubeSat', clients: 3, fallback: false }
                 }}
                 isLoading={false}
             />
@@ -131,6 +132,21 @@ describe('GroundStationLinkMap', () => {
         expect(screen.getByText('access point')).toBeInTheDocument()
         expect(screen.getByText('CubeSat')).toBeInTheDocument()
         expect(screen.getByText('3')).toBeInTheDocument()
+    })
+
+    it('says when the access point is a fallback because no known network connected', () => {
+        render(
+            <GroundStationLinkMap
+                adcs={mockAdcs}
+                comms={mockComms}
+                host={{
+                    ...mockHost,
+                    network: { mode: 'ap', ssid: 'CubeSat', clients: 1, fallback: true }
+                }}
+                isLoading={false}
+            />
+        )
+        expect(screen.getByText('AP (fallback)')).toBeInTheDocument()
     })
 
     it('renders the map container and ground station marker', () => {

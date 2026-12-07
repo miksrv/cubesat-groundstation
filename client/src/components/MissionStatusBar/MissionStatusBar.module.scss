@@ -238,6 +238,15 @@
     letter-spacing: 0.12em !important;
 }
 
+.badgeCritical {
+    background-color: rgba(239, 68, 68, 0.28) !important;
+    color: #fff !important;
+    border: 1px solid var(--color-red) !important;
+    font-size: 0.58rem !important;
+    font-weight: 800 !important;
+    letter-spacing: 0.12em !important;
+}
+
 .badgeUnknown {
     background-color: rgba(255, 255, 255, 0.04) !important;
     color: #3a3a3a !important;

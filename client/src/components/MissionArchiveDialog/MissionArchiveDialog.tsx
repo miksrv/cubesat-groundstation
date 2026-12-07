@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 
-import type { MissionSummary } from '../../features/telemetry/types'
+import type { HostNetwork, MissionSummary } from '../../features/telemetry/types'
 import { getSource } from '../../features/telemetry/useSource'
 import { distanceLabel, durationLabel, endReasonLabel, startedAtLabel } from '../../features/timeline/labels'
 
@@ -16,10 +16,38 @@ interface Props {
      *  own reason when it refuses. */
     onDelete: (id: number) => Promise<void>
     onClose: () => void
+    /** The satellite's Wi-Fi as HOSTD last reported it, or null when no
+     *  `host_status` has arrived. Decides whether DELETE can be pressed. */
+    network?: HostNetwork | null
 }
 
-/** Which mission, if any, is waiting on a confirmation or on the satellite. */
-type Pending = { id: number; phase: 'confirming' | 'deleting' } | null
+/**
+ * Why the satellite would refuse a delete right now, or null when it would
+ * not — the satellite's own fence, mirrored so the button says so before it
+ * is pressed rather than after a round trip.
+ *
+ * The fence is the access point (it was the `EXPO` profile until the satellite
+ * collapsed its profiles): an AP is a network anybody in the room can join,
+ * and commands on the bus are still unauthenticated. A mode nobody has
+ * reported is refused too, because the satellite cannot tell it from an AP
+ * either. The satellite remains the authority — its refusal is still shown
+ * verbatim if this guess is ever wrong.
+ */
+export const deleteBlockedReason = (network: HostNetwork | null): string | null => {
+    if (network == null || network.mode === 'unknown') {
+        return 'Deleting is unavailable until the satellite reports its network.'
+    }
+    if (network.mode === 'ap') {
+        return 'Deleting is refused while the satellite runs its own access point — anyone who joins it could erase a mission.'
+    }
+    return null
+}
+
+/** Where each mission's delete stands, by mission id. Per mission, not one
+ *  slot for the dialog: two deletes can be in flight at once, and a single
+ *  slot let the second overwrite the first — whose answer then landed on a
+ *  row that no longer knew it was waiting. */
+type Phase = 'confirming' | 'deleting'
 
 /**
  * The mission archive: every recorded session, with what it holds, and the two
@@ -36,19 +64,43 @@ type Pending = { id: number; phase: 'confirming' | 'deleting' } | null
  * **Delete is the satellite's, never this page's.** The dashboard's HTTP surface
  * is read-only by construction, so this publishes `delete_mission` and DHS —
  * which owns the database — performs it. That is why the failures rendered here
- * are the satellite's own words: it is the half that knows the profile is
- * `EXPO`, or that the mission asked for is the one currently being recorded.
+ * are the satellite's own words: it is the half that knows its access point is
+ * up, or that the mission asked for is the one currently being recorded. The
+ * access-point half is mirrored here too ({@link deleteBlockedReason}), so the
+ * button is disabled with the reason beside it instead of failing on press.
  *
  * A source that cannot delete (a recording opened with no satellite behind it)
  * gets no delete buttons at all, rather than buttons that can only fail.
  */
-const MissionArchiveDialog: React.FC<Props> = ({ missions, onPick, onDelete, onClose }) => {
-    const [pending, setPending] = useState<Pending>(null)
-    const [error, setError] = useState<string | null>(null)
+const MissionArchiveDialog: React.FC<Props> = ({ missions, onPick, onDelete, onClose, network = null }) => {
+    const [phases, setPhases] = useState<Record<number, Phase>>({})
+    const [errors, setErrors] = useState<Record<number, string>>({})
+
+    const setPhase = (id: number, phase: Phase | null): void =>
+        setPhases((current) => {
+            const next = { ...current }
+            if (phase == null) {
+                delete next[id]
+            } else {
+                next[id] = phase
+            }
+            return next
+        })
+    const setError = (id: number, error: string | null): void =>
+        setErrors((current) => {
+            const next = { ...current }
+            if (error == null) {
+                delete next[id]
+            } else {
+                next[id] = error
+            }
+            return next
+        })
     const panel = useRef<HTMLDivElement>(null)
     // Asked once per open. A source's capabilities do not change under it, and
     // the dialog is the only thing on the page that needs this one.
     const canDelete = getSource().capabilities.deleteMissions
+    const blocked = canDelete ? deleteBlockedReason(network) : null
 
     // Escape closes it. The dialog covers the page, so the key that gets out of
     // every other dialog has to get out of this one; without it the only way
@@ -70,16 +122,16 @@ const MissionArchiveDialog: React.FC<Props> = ({ missions, onPick, onDelete, onC
     }, [])
 
     const remove = (id: number): void => {
-        setPending({ id, phase: 'deleting' })
-        setError(null)
+        setPhase(id, 'deleting')
+        setError(id, null)
         onDelete(id)
-            .then(() => setPending(null))
+            .then(() => setPhase(id, null))
             .catch((cause: unknown) => {
                 // The satellite's reason, verbatim. Paraphrasing it here would
                 // put a second, worse explanation in front of the operator —
                 // and the refusals are specific enough to act on.
-                setError(cause instanceof Error ? cause.message : `mission ${id} was not deleted`)
-                setPending({ id, phase: 'confirming' })
+                setError(id, cause instanceof Error ? cause.message : `mission ${id} was not deleted`)
+                setPhase(id, 'confirming')
             })
     }
 
@@ -124,13 +176,14 @@ const MissionArchiveDialog: React.FC<Props> = ({ missions, onPick, onDelete, onC
                     {missions == null && <p className={styles.hint}>Loading missions…</p>}
                     {missions != null && missions.length === 0 && (
                         <p className={styles.hint}>
-                            The archive holds no missions yet. Only <code>FLIGHT</code> and <code>DIAG</code> record — a
-                            demonstration on a desk deliberately writes nothing to the card.
+                            The archive holds no missions yet. Only <code>FLIGHT</code> records — <code>GROUND</code> on
+                            a desk deliberately writes nothing to the card.
                         </p>
                     )}
                     {missions?.map((mission) => {
-                        const confirming = pending?.id === mission.id && pending.phase === 'confirming'
-                        const deleting = pending?.id === mission.id && pending.phase === 'deleting'
+                        const confirming = phases[mission.id] === 'confirming'
+                        const deleting = phases[mission.id] === 'deleting'
+                        const error = errors[mission.id] ?? null
                         return (
                             <div
                                 key={mission.id}
@@ -138,7 +191,7 @@ const MissionArchiveDialog: React.FC<Props> = ({ missions, onPick, onDelete, onC
                             >
                                 <div className={styles.about}>
                                     <span className={styles.missionId}>
-                                        #{mission.id} {mission.label ?? mission.profile}
+                                        #{mission.id} {mission.label ?? mission.profile ?? 'unknown profile'}
                                     </span>
                                     <span className={styles.meta}>
                                         {startedAtLabel(mission.startedAt)}
@@ -171,8 +224,8 @@ const MissionArchiveDialog: React.FC<Props> = ({ missions, onPick, onDelete, onC
                                             type='button'
                                             className={styles.action}
                                             onClick={() => {
-                                                setPending(null)
-                                                setError(null)
+                                                setPhase(mission.id, null)
+                                                setError(mission.id, null)
                                             }}
                                         >
                                             KEEP
@@ -192,10 +245,11 @@ const MissionArchiveDialog: React.FC<Props> = ({ missions, onPick, onDelete, onC
                                             <button
                                                 type='button'
                                                 className={styles.action}
-                                                disabled={deleting}
+                                                disabled={deleting || blocked != null}
+                                                title={blocked ?? undefined}
                                                 onClick={() => {
-                                                    setPending({ id: mission.id, phase: 'confirming' })
-                                                    setError(null)
+                                                    setPhase(mission.id, 'confirming')
+                                                    setError(mission.id, null)
                                                 }}
                                             >
                                                 {deleting ? 'ERASING…' : 'DELETE'}
@@ -204,7 +258,7 @@ const MissionArchiveDialog: React.FC<Props> = ({ missions, onPick, onDelete, onC
                                     </div>
                                 )}
 
-                                {error != null && pending?.id === mission.id && (
+                                {error != null && phases[mission.id] != null && (
                                     <p
                                         className={styles.error}
                                         role='alert'
@@ -218,6 +272,9 @@ const MissionArchiveDialog: React.FC<Props> = ({ missions, onPick, onDelete, onC
                 </div>
 
                 <footer className={styles.footer}>
+                    {blocked != null && missions != null && missions.length > 0 && (
+                        <div className={`${styles.hint} ${styles.blocked}`}>⚠ {blocked}</div>
+                    )}
                     <span className={styles.hint}>
                         Deleting a mission removes its telemetry, its attitude track, its radio log and its photographs
                         from the satellite. The recorder does it, not this page.

@@ -23,7 +23,7 @@ const API_BASE = process.env.PUBLIC_API_BASE ?? '/api'
 export const createSource = (): TelemetrySource =>
     new LiveSource({
         // Defaults to the host that served the page, which is what makes one
-        // bundle work on cubesat.local, on an EXPO access point's IP, and
+        // bundle work on cubesat.local, on the fallback access point's IP, and
         // through a dev proxy without being rebuilt for each.
         brokerUrl:
             BROKER_URL ||

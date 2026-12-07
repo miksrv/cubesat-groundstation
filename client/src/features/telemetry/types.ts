@@ -23,8 +23,24 @@
 
 // ── the satellite's own vocabulary ──────────────────────────────────────────
 
-/** What the Raspberry Pi is allowed to be. Chosen by a human, changes rarely. */
-export type Profile = 'HOSTED' | 'DEMO' | 'EXPO' | 'FLIGHT' | 'DIAG' | 'MAINTENANCE'
+/**
+ * What the Raspberry Pi is allowed to be. Chosen by a human, changes rarely.
+ *
+ * Three since the satellite collapsed its six: `GROUND` (every boot lands
+ * here — the full stack, the dashboard, nothing written to the card),
+ * `FLIGHT` (Wi-Fi off, records a mission) and `MAINTENANCE` (service mode,
+ * radio deaf). `HOSTED`, `DEMO`, `EXPO` and `DIAG` are gone.
+ *
+ * This type is the **vocabulary a command may name**, and nothing else. A
+ * profile *received* is carried verbatim as a string — like a mission state —
+ * because profiles are data on the satellite: a recording made under a retired
+ * one, or a profile `profiles.yaml` grew after this build shipped, still shows
+ * under its real name instead of vanishing or being renamed to a current one.
+ */
+export type Profile = 'GROUND' | 'FLIGHT' | 'MAINTENANCE'
+
+/** The profiles a command may name, in the order an operator meets them. */
+export const PROFILES: readonly Profile[] = ['GROUND', 'FLIGHT', 'MAINTENANCE']
 
 /**
  * What the satellite is doing inside that envelope. Chosen from its own telemetry.
@@ -56,7 +72,7 @@ export const MISSION_STATES: readonly MissionState[] = [
     'CRITICAL'
 ]
 
-export type Persistence = 'none' | 'mission_db' | 'diag_db'
+export type Persistence = 'none' | 'mission_db'
 
 export type EndReason = 'profile_change' | 'shutdown' | 'battery_critical' | 'interrupted'
 
@@ -119,11 +135,11 @@ export interface TelemetryRecord {
     /** ISO-8601 UTC to the second, e.g. `2026-08-24T07:12:03Z`. */
     timestamp: string
     /** Null for a row that belongs to no mission. That is the normal case in
-     *  DEMO and EXPO, which record nothing (decided 2026-09-01): their rows
+     *  GROUND, which records nothing (decided 2026-09-01): its rows
      *  reach the charts from the satellite's in-memory ring, published on
      *  `cubesat/dhs/telemetry`, rather than read back out of the database. */
     missionId: number | null
-    profile: Profile | null
+    profile: string | null
     /** Verbatim, like {@link ObcStatus.status}: null only when the row never
      *  recorded one. */
     obcState: string | null
@@ -221,7 +237,10 @@ export interface MissionSummary {
     /** Operator's label. For grouping, never for identity — two runs labelled
      *  the same are still two missions. */
     label: string | null
-    profile: Profile
+    /** Verbatim — a mission recorded under a profile the satellite has since
+     *  retired (`DIAG`, say) keeps that name. Null only when the row has none;
+     *  never filled in with a current profile. */
+    profile: string | null
     startedAt: string
     /** Null while the mission is still running. */
     endedAt: string | null
@@ -232,7 +251,7 @@ export interface MissionSummary {
     firstFixAt: string | null
     /**
      * Path length in metres, summed with a noise floor under it. **Null, not
-     * zero**, for a mission that never had a fix: an indoor DEMO did not travel
+     * zero**, for a mission that never had a fix: an indoor run did not travel
      * zero metres, it has no track at all.
      */
     distanceM: number | null
@@ -259,16 +278,17 @@ export interface MissionDeleteResult {
     requestId: string | null
     missionId: number | null
     ok: boolean
-    /** Why it was refused: the profile is EXPO, the mission is the one being
+    /** Why it was refused: the access point is up, the mission is the one being
      *  recorded, there is no such mission, the database would not open. Null on
      *  success. */
     error: string | null
-    rows: number
-    attitude: number
-    radio: number
+    /** Counts as the satellite reported them; null where it did not. */
+    rows: number | null
+    attitude: number | null
+    radio: number | null
     /** Photographs removed with it, and what they occupied. */
-    photos: number
-    bytesReclaimed: number
+    photos: number | null
+    bytesReclaimed: number | null
 }
 
 /** A mission with its detail, as a timeline replays it. */
@@ -340,7 +360,7 @@ export interface ObcStatus {
      *  state this build has not heard of must show up under its own name, not
      *  freeze the whole panel on the previous message. */
     status: string
-    profile: Profile | null
+    profile: string | null
     cadenceScale: number | null
     persistence: Persistence | null
     missionLabel: string | null
@@ -466,7 +486,7 @@ export interface PayloadStatus {
     missionPhotos: {
         active: boolean
         intervalSec: number | null
-        frames: number
+        frames: number | null
         reason: string | null
     } | null
     /** The integer row id DHS owns — one type on every topic that names a
@@ -479,16 +499,16 @@ export interface DhsStatus {
     timestamp: number
     recording: boolean
     database: string | null
-    mission: { id: number; label: string | null; startedAt: string; rows: number } | null
+    mission: { id: number; label: string | null; startedAt: string; rows: number | null } | null
     rows: number | null
     dbSizeBytes: number | null
     lastWrite: number | null
     retentionDays: number | null
-    attitude: { written: number; buffered: number; minIntervalSec: number } | null
+    attitude: { written: number | null; buffered: number | null; minIntervalSec: number | null } | null
     /** Same shape of claim as `attitude`: rows on disk versus rows waiting on
      *  a write that is failing. A growing `buffered` is the card refusing the
      *  radio log while the recorder is still, correctly, alive. */
-    radio: { written: number; buffered: number } | null
+    radio: { written: number | null; buffered: number | null } | null
     photos: { freeMb: number | null; minFreeMb: number | null } | null
 }
 
@@ -515,8 +535,8 @@ export interface RadioEvent {
      *  this build still renders instead of vanishing.
      *
      *  `ack` is the answer to a command, and since 2026-09-03 it is gated on
-     *  listening rather than on {@link CommsStatus.beaconEnabled} — so `DEMO`
-     *  and `EXPO`, which start the beacon off, now produce `tx` rows where they
+     *  listening rather than on {@link CommsStatus.beaconEnabled} — so
+     *  `GROUND`, which starts the beacon off, now produces `tx` rows where it
      *  produced none at all. */
     kind: string | null
     /** The line as it crossed the air, verbatim. */
@@ -584,7 +604,7 @@ export interface TelemetrySnapshot {
     requestId: string | null
     /** Verbatim, like {@link ObcStatus.status}. */
     obcState: string | null
-    profile: Profile | null
+    profile: string | null
     missionId: number | null
     /** Null where COMMS has heard nothing yet — the satellite sends `{}`. */
     eps: EpsStatus | null
@@ -600,17 +620,31 @@ export interface TelemetrySnapshot {
     } | null
 }
 
+/** The satellite's Wi-Fi, as HOSTD reads it back off the radio. */
+export interface HostNetwork {
+    mode: NetworkMode
+    ssid: string | null
+    clients: number | null
+    /**
+     * True when the access point is up because no known network connected
+     * within the profile's grace period — `GROUND` raises its own rather than
+     * leave the satellite unreachable. False on a satellite that predates the
+     * field, which never fell back.
+     */
+    fallback: boolean
+}
+
 export interface HostStatus {
     timestamp: number
     /** The profile that fully applied. Null before HOSTD has applied any. */
-    profile: Profile | null
+    profile: string | null
     /**
      * The profile that was asked for. Differs from {@link profile} when one
      * applied only partly, and that difference is the whole debugging story of
      * a failed switch — do not collapse the two.
      */
     profileRequested: string | null
-    network: { mode: NetworkMode; ssid: string | null; clients: number | null } | null
+    network: HostNetwork | null
     /** Unit name → `active` / `inactive` / `unknown`. */
     units: Record<string, string>
     governor: string | null
@@ -774,6 +808,9 @@ export type CommandName =
     | 'take_photo'
     | 'get_telemetry'
     | 'set_comms_config'
+    /** Reboot the host. No params; the satellite goes down about 15 s later
+     *  and comes back in `GROUND`, taking this page's connection with it. */
+    | 'reboot'
     /** Erase one recorded mission. Deliberately has no compact spelling on the
      *  satellite, so it is in neither the radio vocabulary nor the Mission
      *  Console's mirror of it — the archive dialog is the only thing here that
