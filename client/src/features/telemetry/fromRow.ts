@@ -33,21 +33,25 @@ export const liveStateFromRow = (
     const at = Date.parse(row.timestamp) / 1000 || 0
     return {
         ...EMPTY_LIVE_STATE,
-        obc: {
-            timestamp: at,
-            status: row.obcState ?? 'NOMINAL',
-            profile: row.profile,
-            cadenceScale: 1,
-            persistence: 'mission_db',
-            missionLabel: mission.label,
-            // Justified, not invented: a mission records only under profiles
-            // that run all five services, and a row whose state is not SAFE
-            // exists because none of them was lost when it was written — OBC
-            // would have latched SAFE otherwise. What the row cannot vouch for
-            // is the radio hardware, which is why COMMS still renders UNKNOWN:
-            // an export records the link's process, never its device.
-            subsystems: { watched: ['adcs', 'comms', 'dhs', 'eps', 'payload'], lost: [] }
-        },
+        // Only what the row recorded. A row with no `obc_state` gives no OBC
+        // block at all rather than a guessed NOMINAL, and the fields OBC
+        // publishes but DHS does not record — cadence, persistence, its health
+        // verdict — are null: a replay shows "not recorded", never a value the
+        // satellite did not send. (`subsystems: null` is the case the widgets
+        // already handle for a satellite older than that field: each subsystem
+        // is judged on its own data, and nothing is overridden.)
+        obc:
+            row.obcState != null
+                ? {
+                      timestamp: at,
+                      status: row.obcState,
+                      profile: row.profile,
+                      cadenceScale: null,
+                      persistence: null,
+                      missionLabel: mission.label,
+                      subsystems: null
+                  }
+                : null,
         eps: {
             timestamp: at,
             voltage: row.voltage,

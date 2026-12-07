@@ -101,7 +101,7 @@ describe('Dashboard', () => {
     })
 
     it('draws a history whose rows belong to no mission at all', async () => {
-        // DEMO and EXPO record nothing (satellite Q7): DHS publishes each
+        // GROUND records nothing (satellite Q7): DHS publishes each
         // assembled row, DASHBOARD keeps them in a ring, and /api/telemetry
         // serves that. Those rows have a null mission_id and an id that is only
         // a position in the ring — and the host metrics, which live in no status
@@ -118,7 +118,7 @@ describe('Dashboard', () => {
 
     // ── replaying a recorded mission ────────────────────────────────────────
     //
-    // The satellite records only in FLIGHT and DIAG, so in DEMO and EXPO the
+    // The satellite records only in FLIGHT, so in GROUND the
     // archive holds past trips while the live view runs from the broker and the
     // charts from the in-memory ring. Replaying one of those trips must not
     // rearrange the page: the same widgets stay in the same places, the two that

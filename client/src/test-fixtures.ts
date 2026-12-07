@@ -36,8 +36,8 @@ export const mockObc: ObcStatus = {
 
 /**
  * The satellite on battery, from the series measured on 2026-09-03: 3.759 V at
- * idle load in `HOSTED`, falling at −197 mV/h, with the fuel gauge's own model
- * claiming 47.7 %.
+ * idle load (in the profile then called `HOSTED`), falling at −197 mV/h, with
+ * the fuel gauge's own model claiming 47.7 %.
  *
  * The derived fields are what the satellite's `common/battery.py` computes from
  * that voltage, not numbers picked to look plausible: 48.6 % off the inferred
@@ -122,7 +122,7 @@ export const mockHost: HostStatus = {
     timestamp: AT,
     profile: 'FLIGHT',
     profileRequested: 'FLIGHT',
-    network: { mode: 'off', ssid: null, clients: null },
+    network: { mode: 'off', ssid: null, clients: null, fallback: false },
     units: { 'cubesat@adcs.service': 'active', 'telegram-bot.service': 'inactive' },
     governor: 'powersave',
     errors: [],

@@ -73,6 +73,27 @@ describe('useCameraShot', () => {
         )
     })
 
+    it("drops the previous mission's frame when the mission changes", async () => {
+        // Kept, it would be captioned with the new mission — or with none.
+        const fake = installFakeSource()
+        fake.photos = [{ name: 'photo_20260830_120000.jpg', url: '/api/photos/42/photo_20260830_120000.jpg' }]
+        const { result, rerender } = renderHook(({ id }: { id: number | null }) => useCameraShot(id), {
+            initialProps: { id: 42 as number | null }
+        })
+        await waitFor(() => expect(result.current?.kind).toBe('archive'))
+        rerender({ id: null })
+        expect(result.current).toBeNull()
+    })
+
+    it('falls back to nothing when the satellite clears the retained photograph', () => {
+        const fake = installFakeSource()
+        const { result } = renderHook(() => useCameraShot(null))
+        act(() => fake.emitPhoto(photo({ missionId: null })))
+        expect(result.current?.kind).toBe('photo')
+        act(() => fake.emitPhoto(null))
+        expect(result.current).toBeNull()
+    })
+
     it('declares no capture time for an archive name that does not embed one', async () => {
         const fake = installFakeSource()
         fake.photos = [{ name: 'snapshot.jpg', url: '/api/photos/42/snapshot.jpg' }]

@@ -29,7 +29,6 @@ import type {
     Photo,
     PhotoOverlay,
     PhotoRefusal,
-    Profile,
     Quaternion,
     RadioEvent,
     ScienceData,
@@ -82,17 +81,18 @@ const gnss = (value: unknown): GnssFix => {
     }
 }
 
-const PROFILES: Profile[] = ['HOSTED', 'DEMO', 'EXPO', 'FLIGHT', 'DIAG', 'MAINTENANCE']
-
 /**
- * A profile name this build knows, or null.
- *
- * Validated rather than cast, because profiles are data on the satellite:
- * `profiles.yaml` can name one this build has never heard of, and a dashboard
- * that rendered it as a known state would be wrong in a way nothing catches.
+ * A profile name, verbatim — the same treatment as {@link missionState}, and
+ * for the same reason. Profiles are data on the satellite: `profiles.yaml` can
+ * name one this build has never heard of, and a recording made under one the
+ * satellite has since retired (`HOSTED`, `DEMO`, `EXPO`, `DIAG`) still holds
+ * it. Either way the page shows what was said, never a guess at a current
+ * profile; null means only that no profile was given.
  */
-export const profile = (value: unknown): Profile | null =>
-    PROFILES.includes(value as Profile) ? (value as Profile) : null
+export const profile = (value: unknown): string | null => {
+    const name = str(value)
+    return name !== '' ? name : null
+}
 
 /**
  * A mission-state name, verbatim — deliberately the opposite treatment from
@@ -206,7 +206,7 @@ export const decodePayload = (raw: Raw): PayloadStatus => {
             ? {
                   active: missionPhotos.active === true,
                   intervalSec: num(missionPhotos.interval_sec),
-                  frames: num(missionPhotos.frames) ?? 0,
+                  frames: num(missionPhotos.frames),
                   reason: str(missionPhotos.reason)
               }
             : null,
@@ -230,7 +230,7 @@ export const decodeDhs = (raw: Raw): DhsStatus => {
                       id: num(mission.id) as number,
                       label: str(mission.label),
                       startedAt: str(mission.started_at) ?? '',
-                      rows: num(mission.rows) ?? 0
+                      rows: num(mission.rows)
                   }
                 : null,
         rows: num(raw.rows),
@@ -239,15 +239,15 @@ export const decodeDhs = (raw: Raw): DhsStatus => {
         retentionDays: num(raw.retention_days),
         attitude: raw.attitude
             ? {
-                  written: num(attitude.written) ?? 0,
-                  buffered: num(attitude.buffered) ?? 0,
-                  minIntervalSec: num(attitude.min_interval_sec) ?? 0
+                  written: num(attitude.written),
+                  buffered: num(attitude.buffered),
+                  minIntervalSec: num(attitude.min_interval_sec)
               }
             : null,
         radio: raw.radio
             ? {
-                  written: num(radio.written) ?? 0,
-                  buffered: num(radio.buffered) ?? 0
+                  written: num(radio.written),
+                  buffered: num(radio.buffered)
               }
             : null,
         photos: raw.photos
@@ -352,7 +352,10 @@ export const decodeHost = (raw: Raw): HostStatus => {
             ? {
                   mode: NETWORK_MODES.includes(mode as NetworkMode) ? (mode as NetworkMode) : 'unknown',
                   ssid: str(network.ssid),
-                  clients: num(network.clients)
+                  clients: num(network.clients),
+                  // Absent on a satellite older than the fallback access point,
+                  // which never raised one: only an explicit true says it did.
+                  fallback: network.fallback === true
               }
             : null,
         units: Object.fromEntries(Object.entries(units).map(([unit, state]) => [unit, str(state) ?? 'unknown'])),
@@ -428,11 +431,21 @@ export const decodePhotoRefusal = (raw: Raw): PhotoRefusal | null => {
 // ── the archive ─────────────────────────────────────────────────────────────
 
 /** One row of `telemetry`, as the dashboard's REST hands it over. */
+/** JSON text stored in a column, or null when it does not parse. One malformed
+ *  `calib_status` must cost that row its calibration, not the whole fetch. */
+const parseJson = (text: string): unknown => {
+    try {
+        return JSON.parse(text) as unknown
+    } catch {
+        return null
+    }
+}
+
 export const decodeTelemetry = (raw: Raw): TelemetryRecord => ({
     id: num(raw.id) ?? 0,
     timestamp: str(raw.timestamp) ?? '',
-    // Null where a row belongs to no mission: since 2026-09-01 DEMO and EXPO
-    // record nothing, and their rows reach the charts from the satellite's
+    // Null where a row belongs to no mission: since 2026-09-01 GROUND
+    // records nothing, and its rows reach the charts from the satellite's
     // in-memory ring rather than from the database. Coercing that to 0 would
     // name a mission that does not exist.
     missionId: num(raw.mission_id),
@@ -455,7 +468,7 @@ export const decodeTelemetry = (raw: Raw): TelemetryRecord => ({
     pitch: num(raw.pitch),
     yaw: num(raw.yaw),
     quaternion: { w: num(raw.quat_w), x: num(raw.quat_x), y: num(raw.quat_y), z: num(raw.quat_z) },
-    calibStatus: typeof raw.calib_status === 'string' ? calib(JSON.parse(raw.calib_status)) : calib(raw.calib_status),
+    calibStatus: calib(typeof raw.calib_status === 'string' ? parseJson(raw.calib_status) : raw.calib_status),
     imuTemp: num(raw.imu_temp),
     accel: { x: num(raw.accel_x), y: num(raw.accel_y), z: num(raw.accel_z) },
     gyro: { x: num(raw.gyro_x), y: num(raw.gyro_y), z: num(raw.gyro_z) },
@@ -503,18 +516,18 @@ export const decodeDeleteResult = (raw: unknown): MissionDeleteResult | null => 
         // tell somebody their mission is gone when it may not be.
         ok: result.ok === true,
         error: str(result.error),
-        rows: num(result.rows) ?? 0,
-        attitude: num(result.attitude) ?? 0,
-        radio: num(result.radio) ?? 0,
-        photos: num(result.photos) ?? 0,
-        bytesReclaimed: num(result.bytes_reclaimed) ?? 0
+        rows: num(result.rows),
+        attitude: num(result.attitude),
+        radio: num(result.radio),
+        photos: num(result.photos),
+        bytesReclaimed: num(result.bytes_reclaimed)
     }
 }
 
 export const decodeMission = (raw: Raw): MissionSummary => ({
     id: num(raw.id) ?? 0,
     label: str(raw.label),
-    profile: profile(raw.profile) ?? 'HOSTED',
+    profile: profile(raw.profile),
     startedAt: str(raw.started_at) ?? '',
     endedAt: str(raw.ended_at),
     endReason: (str(raw.end_reason) as MissionSummary['endReason']) ?? null,

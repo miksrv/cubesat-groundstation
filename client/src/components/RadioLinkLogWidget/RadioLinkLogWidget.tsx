@@ -26,9 +26,9 @@ import styles from './RadioLinkLogWidget.module.scss'
  * Two things changed on the satellite on 2026-09-03 and both are visible here.
  * An `rx` row now only ever describes the satellite's own mesh channel — COMMS
  * drops everything else before publishing, so the public mesh's chat, which did
- * turn up in this table on 2026-09-02, no longer can. And `DEMO` and `EXPO`,
- * which start the beacon off, now produce `tx` rows where they produced none at
- * all: a reply to a command is gated on listening rather than on the beacon
+ * turn up in this table on 2026-09-02, no longer can. And a profile that
+ * starts the beacon off (`GROUND`) now produces `tx` rows where it produced none
+ * at all: a reply to a command is gated on listening rather than on the beacon
  * flag, so an `ack` goes out in a profile that beacons nothing.
  */
 
@@ -43,8 +43,8 @@ const number = (value: number | null, digits: number, unit = ''): string =>
 /**
  * What each `tx` kind is, spelled out on hover — the words are the satellite's
  * and they are three-letter labels in a table of numbers otherwise. `ack` is
- * the one worth explaining: it is the kind that appears in `DEMO` and `EXPO`
- * without a beacon behind it, and reading it as "the beacon is on after all"
+ * the one worth explaining: it is the kind that appears in `GROUND` without a
+ * beacon behind it, and reading it as "the beacon is on after all"
  * is the wrong conclusion to invite.
  *
  * A kind this build has not heard of gets no hint and still renders, exactly

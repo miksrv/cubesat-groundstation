@@ -21,7 +21,7 @@ const DURATION = 90
 const mission: MissionSummary = {
     id: 8,
     label: null,
-    profile: 'DEMO',
+    profile: 'FLIGHT',
     startedAt: STARTED_AT,
     endedAt: new Date((START + DURATION) * 1000).toISOString().replace('.000Z', 'Z'),
     endReason: 'shutdown',
@@ -180,7 +180,7 @@ describe('useTimeline', () => {
     it('cycles the speed and moves the playhead proportionally faster', async () => {
         // x1 to x16. A tick is 250 ms, so the step is 0.25 s x speed, and the
         // ladder stops where that step would outrun the gap between recorded
-        // rows -- 30 s in FLIGHT, about 6 s in DIAG. x16 steps 4 s and skips
+        // rows -- 30 s in FLIGHT, and about 6 s in the retired DIAG. x16 steps 4 s and skips
         // nothing; x32 would. The x10/x60 this replaced is where the rule was
         // learned: at x60 the playhead crossed two rows a tick and the charts
         // jumped rather than played.
@@ -306,13 +306,24 @@ describe('useTimeline', () => {
     })
 
     it('a refused delete leaves the mission listed, and says why', async () => {
-        source.deleteError = new Error('deleting a mission is not permitted in EXPO')
+        source.deleteError = new Error('deleting a mission is not permitted while the access point is up')
         const { result } = renderHook(() => useTimeline())
         act(() => result.current.open())
         await waitFor(() => expect(result.current.missions).toHaveLength(1))
 
-        await expect(result.current.remove(mission.id)).rejects.toThrow('not permitted in EXPO')
+        await expect(result.current.remove(mission.id)).rejects.toThrow('not permitted while the access point is up')
         expect(result.current.missions).toEqual([mission])
+    })
+
+    it('a delete confirmed after the wait gave up still leaves the listing', async () => {
+        const second = { ...mission, id: 9 }
+        source.missions = [mission, second]
+        const { result } = renderHook(() => useTimeline())
+        act(() => result.current.open())
+        await waitFor(() => expect(result.current.missions).toHaveLength(2))
+
+        act(() => source.emitLateDelete(mission.id))
+        expect(result.current.missions).toEqual([second])
     })
 
     it('exit drops everything and returns to live', async () => {

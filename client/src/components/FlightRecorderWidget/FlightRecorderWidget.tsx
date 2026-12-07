@@ -35,8 +35,13 @@ const megabytes = (bytes: number | null): string => (bytes != null ? `${(bytes /
 /** Rows on disk plus rows waiting on a write that is failing — the second
  *  number is the one that says the card stopped accepting writes while the
  *  recorder is still, correctly, alive. */
-const writtenPlusHeld = (track: { written: number; buffered: number } | null): string =>
-    track == null ? '—' : track.buffered > 0 ? `${track.written} (+${track.buffered} held)` : `${track.written}`
+const writtenPlusHeld = (track: { written: number | null; buffered: number | null } | null): string => {
+    if (track == null) {
+        return '—'
+    }
+    const written = track.written ?? '—'
+    return track.buffered != null && track.buffered > 0 ? `${written} (+${track.buffered} held)` : `${written}`
+}
 
 /**
  * DHS is the flight recorder, and until this widget existed the recorder had
@@ -71,13 +76,13 @@ const FlightRecorderWidget: React.FC<Props> = React.memo(({ dhs, obc, isLoading 
                         label='Attitude track'
                         value={writtenPlusHeld(dhs?.attitude ?? null)}
                         mono
-                        accent={(dhs?.attitude?.buffered ?? 0) > 0 ? 'orange' : 'default'}
+                        accent={dhs?.attitude?.buffered != null && dhs.attitude.buffered > 0 ? 'orange' : 'default'}
                     />
                     <StatRow
                         label='Radio log'
                         value={writtenPlusHeld(dhs?.radio ?? null)}
                         mono
-                        accent={(dhs?.radio?.buffered ?? 0) > 0 ? 'orange' : 'default'}
+                        accent={dhs?.radio?.buffered != null && dhs.radio.buffered > 0 ? 'orange' : 'default'}
                     />
                     <StatRow
                         label='Database'

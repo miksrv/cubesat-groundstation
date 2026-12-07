@@ -22,11 +22,20 @@ export const useObservedEvents = (live: LiveState): ObservedEvent[] => {
     const [events, setEvents] = useState<ObservedEvent[]>([])
     const previous = useRef<LiveState | null>(null)
 
+    // Which diff an event came from. `diffStates` numbers within one diff and
+    // stamps the satellite's own time, so the same transition seen twice — a
+    // replay on its next lap — would otherwise produce the same id twice, and
+    // two list items with one React key.
+    const diffSeq = useRef(0)
+
     useEffect(() => {
         const fresh = diffStates(previous.current, live)
         previous.current = live
         if (fresh.length > 0) {
-            setEvents((current) => [...fresh.reverse(), ...current].slice(0, MAX_EVENTS))
+            diffSeq.current += 1
+            const batch = diffSeq.current
+            const tagged = fresh.map((event) => ({ ...event, id: `${event.id}-d${batch}` }))
+            setEvents((current) => [...tagged.reverse(), ...current].slice(0, MAX_EVENTS))
         }
     }, [live])
 

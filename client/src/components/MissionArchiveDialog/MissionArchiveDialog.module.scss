@@ -197,3 +197,9 @@
     padding: 10px 16px;
     border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
+
+/* Why DELETE is disabled: the satellite's own fence, said before the press. */
+.blocked {
+    color: var(--color-red);
+    margin-bottom: 4px;
+}

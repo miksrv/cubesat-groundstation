@@ -45,9 +45,10 @@ const TICK_MS = 250
  *  What bounds the ladder is arithmetic, not taste. A tick moves the playhead
  *  TICK_MS × speed — 0.25 s × speed — and a recorded row is skipped whenever
  *  that step grows longer than the spacing between rows. Telemetry is written
- *  30 s apart in FLIGHT and about 6 s in DIAG (cadence_scale 0.2), so ×16 steps
- *  4 s and still lands inside every gap in both. ×32 would step 8 s and begin
- *  stepping over DIAG rows, which is where the ladder has to stop.
+ *  30 s apart in FLIGHT, so ×16 steps 4 s and lands inside every gap — with
+ *  room to spare for the ~6 s rows of the retired DIAG profile, which old
+ *  recordings may still hold. ×32 would step 8 s and begin stepping over those,
+ *  which is where the ladder stops.
  *
  *  That rule is what ×10/×60 taught: they were the first pair tried, and at ×60
  *  the playhead crossed two FLIGHT rows per tick, so the charts moved in jumps
@@ -268,6 +269,16 @@ export const useTimeline = (): Timeline => {
                 setPhase('error')
             })
     }
+
+    // A delete the satellite confirmed after `remove` had stopped waiting: the
+    // listing drops it then, rather than offering a mission that is gone.
+    useEffect(
+        () =>
+            getSource().subscribeDeletes((id) =>
+                setMissions((current) => (current == null ? current : current.filter((m) => m.id !== id)))
+            ),
+        []
+    )
 
     const remove = async (id: number): Promise<void> => {
         await getSource().deleteMission(id)

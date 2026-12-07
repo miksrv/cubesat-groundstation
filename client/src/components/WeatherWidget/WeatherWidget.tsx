@@ -91,8 +91,8 @@ const WeatherWidget: React.FC = () => {
             {isLoading && !data && <Skeleton style={{ height: '80px', width: '100%' }} />}
             {/*
               This panel is the one thing here that is not the satellite, and it
-              cannot work where the satellite usually is: EXPO is its own access
-              point with no uplink and FLIGHT has no network at all. Saying so
+              cannot work where the satellite usually is: its fallback access
+              point has no uplink and FLIGHT has no network at all. Saying so
               beats a spinner that never resolves.
             */}
             {isUnreachable && !data && (

@@ -72,11 +72,11 @@ describe('FlightRecorderWidget', () => {
         render(
             <FlightRecorderWidget
                 dhs={null}
-                obc={{ ...mockObc, profile: 'EXPO', subsystems: { watched: ['eps', 'comms'], lost: [] } }}
+                obc={{ ...mockObc, profile: 'MAINTENANCE', subsystems: { watched: ['eps', 'comms'], lost: [] } }}
                 isLoading={false}
             />
         )
         expect(screen.getByText('OFF')).toBeInTheDocument()
-        expect(screen.getByText('not started by EXPO')).toBeInTheDocument()
+        expect(screen.getByText('not started by MAINTENANCE')).toBeInTheDocument()
     })
 })

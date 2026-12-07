@@ -5,7 +5,16 @@
  * and each decoder must return null for the other's message.
  */
 
-import { decodeComms, decodeDeleteResult, decodeObc, decodePhoto, decodePhotoRefusal } from './decode'
+import {
+    decodeComms,
+    decodeDeleteResult,
+    decodeHost,
+    decodeMission,
+    decodeObc,
+    decodePhoto,
+    decodePhotoRefusal,
+    profile
+} from './decode'
 
 const refusalWire = {
     timestamp: 1741863600.5,
@@ -121,7 +130,7 @@ describe('decodeObc', () => {
     })
 
     it('still drops a payload with no usable status at all', () => {
-        expect(decodeObc({ timestamp: 1741863600.5, profile: 'DEMO' })).toBeNull()
+        expect(decodeObc({ timestamp: 1741863600.5, profile: 'GROUND' })).toBeNull()
         expect(decodeObc({ timestamp: 1741863600.5, status: '' })).toBeNull()
         expect(decodeObc({ timestamp: 1741863600.5, status: 7 })).toBeNull()
     })
@@ -192,5 +201,50 @@ describe('decodeDeleteResult', () => {
     it('is null before the recorder has ever been asked to delete anything', () => {
         expect(decodeDeleteResult(null)).toBeNull()
         expect(decodeDeleteResult(undefined)).toBeNull()
+    })
+})
+
+describe('profile', () => {
+    it('passes a profile name through verbatim, known or not', () => {
+        // Profiles are data on the satellite. A recording made under one it has
+        // since retired keeps that name; it is never renamed to a current one.
+        expect(profile('GROUND')).toBe('GROUND')
+        expect(profile('DEMO')).toBe('DEMO')
+        expect(profile('ORBIT')).toBe('ORBIT')
+    })
+
+    it('is null only when no profile was given', () => {
+        expect(profile(undefined)).toBeNull()
+        expect(profile('')).toBeNull()
+        expect(profile(3)).toBeNull()
+    })
+})
+
+describe('decodeMission', () => {
+    it('keeps a retired profile name, and invents none for a mission without one', () => {
+        expect(decodeMission({ id: 3, profile: 'DEMO', started_at: '2026-08-29T01:48:41Z' }).profile).toBe('DEMO')
+        expect(decodeMission({ id: 4, started_at: '2026-08-29T01:48:41Z' }).profile).toBeNull()
+    })
+})
+
+describe('decodeHost', () => {
+    const host = (network: unknown) =>
+        decodeHost({ timestamp: 1741863600, profile: 'GROUND', profile_requested: 'GROUND', network })
+
+    it('reads the fallback flag on an access point raised because no network connected', () => {
+        expect(host({ mode: 'ap', ssid: 'CubeSat', clients: 1, fallback: true }).network).toStrictEqual({
+            mode: 'ap',
+            ssid: 'CubeSat',
+            clients: 1,
+            fallback: true
+        })
+    })
+
+    it('treats a satellite that predates the flag as one that never fell back', () => {
+        expect(host({ mode: 'client', ssid: 'home', clients: null }).network?.fallback).toBe(false)
+    })
+
+    it('has no network at all when HOSTD reported none', () => {
+        expect(host(undefined).network).toBeNull()
     })
 })

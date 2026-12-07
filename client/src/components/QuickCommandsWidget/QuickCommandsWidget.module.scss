@@ -67,3 +67,8 @@
     color: var(--color-green);
     font-family: var(--font-family-mono);
 }
+
+/* The second-press prompt: a warning about the command, not a report on it. */
+.warning {
+    color: var(--color-red);
+}

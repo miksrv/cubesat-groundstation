@@ -61,11 +61,12 @@ export class FakeSource implements TelemetrySource {
     private readonly listeners = new Set<(state: LiveState) => void>()
     private readonly connectionListeners = new Set<(state: ConnectionState) => void>()
     private readonly attitudeListeners = new Set<(sample: AttitudeUpdate) => void>()
-    private readonly photoListeners = new Set<(photo: Photo) => void>()
+    private readonly photoListeners = new Set<(photo: Photo | null) => void>()
     private readonly photoRefusalListeners = new Set<(refusal: PhotoRefusal) => void>()
     private readonly radioListeners = new Set<(event: RadioEvent) => void>()
     private readonly commandListeners = new Set<(echo: CommandEcho) => void>()
     private readonly snapshotListeners = new Set<(snapshot: TelemetrySnapshot) => void>()
+    private readonly deleteListeners = new Set<(missionId: number) => void>()
 
     public subscribe(listener: (state: LiveState) => void): () => void {
         this.listeners.add(listener)
@@ -90,7 +91,7 @@ export class FakeSource implements TelemetrySource {
         }
     }
 
-    public subscribePhotos(listener: (photo: Photo) => void): () => void {
+    public subscribePhotos(listener: (photo: Photo | null) => void): () => void {
         this.photoListeners.add(listener)
         return () => {
             this.photoListeners.delete(listener)
@@ -163,6 +164,20 @@ export class FakeSource implements TelemetrySource {
         this.missions = this.missions.filter((mission) => mission.id !== id)
     }
 
+    public subscribeDeletes(listener: (missionId: number) => void): () => void {
+        this.deleteListeners.add(listener)
+        return () => {
+            this.deleteListeners.delete(listener)
+        }
+    }
+
+    /** A delete confirmed after `deleteMission` gave up, as the satellite's
+     *  late `last_delete` would report it. */
+    public emitLateDelete(missionId: number): void {
+        this.missions = this.missions.filter((mission) => mission.id !== missionId)
+        this.deleteListeners.forEach((listener) => listener(missionId))
+    }
+
     public async listPhotos(_missionId: number): Promise<PhotoFile[]> {
         if (this.archiveError) {
             throw this.archiveError
@@ -189,6 +204,7 @@ export class FakeSource implements TelemetrySource {
         this.photoRefusalListeners.clear()
         this.radioListeners.clear()
         this.snapshotListeners.clear()
+        this.deleteListeners.clear()
     }
 
     // ── what a test drives ──────────────────────────────────────────────────
@@ -209,7 +225,7 @@ export class FakeSource implements TelemetrySource {
         this.attitudeListeners.forEach((listener) => listener(sample))
     }
 
-    public emitPhoto(photo: Photo): void {
+    public emitPhoto(photo: Photo | null): void {
         this.photoListeners.forEach((listener) => listener(photo))
     }
 

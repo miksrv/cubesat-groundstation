@@ -216,7 +216,7 @@ describe('getDhsStatus', () => {
     })
 
     it('calls a healthy recorder with no mission open OK, not a fault', () => {
-        // HOSTED and MAINTENANCE record nothing by design, and DHS did report in.
+        // GROUND records nothing by design, and DHS did report in.
         const idle = { ...mockLiveState.dhs!, recording: false, mission: null }
         const status = getDhsStatus(live({ dhs: idle }))
         expect(status.status).toBe('OK')
@@ -273,11 +273,11 @@ describe('getSubsystemStatuses', () => {
     })
 
     it('shows OFF, not a fault, for a service the profile never started', () => {
-        // A red light on correct behaviour would be a lie: HOSTED does not run
-        // ADCS, PAYLOAD or DHS, and their silence is the profile working.
+        // A red light on correct behaviour would be a lie: MAINTENANCE does
+        // not run ADCS, PAYLOAD or DHS, and their silence is the profile working.
         const obc = {
             ...mockLiveState.obc!,
-            profile: 'HOSTED' as const,
+            profile: 'MAINTENANCE' as const,
             subsystems: { watched: ['comms', 'eps'], lost: [] }
         }
         const silent = live({ obc, adcs: null, payload: null, dhs: null, science: null })
@@ -285,7 +285,7 @@ describe('getSubsystemStatuses', () => {
         expect(byKey.ADCS.status).toBe('OFF')
         expect(byKey.PAYLOAD.status).toBe('OFF')
         expect(byKey.DHS.status).toBe('OFF')
-        expect(byKey.ADCS.detail).toMatch(/HOSTED/)
+        expect(byKey.ADCS.detail).toMatch(/MAINTENANCE/)
         expect(byKey.COMMS.status).toBe('OK')
     })
 

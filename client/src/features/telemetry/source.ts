@@ -61,6 +61,12 @@ export interface SourceCapabilities {
     /** Whether radio traffic arrives — false on a replay, so the radio table
      *  is not rendered as a widget that can only ever be empty. */
     radio: boolean
+    /** How often {@link TelemetrySource.recentTelemetry} is worth re-reading,
+     *  in ms. Absent means the satellite's own cadence (one DHS row per 30 s).
+     *  A replay crosses a row every few seconds of wall time, and a chart
+     *  re-read on the satellite's cadence would lag the widgets beside it by
+     *  ten rows. */
+    historyRefreshMs?: number
 }
 
 export interface TelemetrySource {
@@ -97,8 +103,9 @@ export interface TelemetrySource {
      */
     subscribeAttitude(listener: (sample: AttitudeUpdate) => void): () => void
 
-    /** Photographs as they arrive. */
-    subscribePhotos(listener: (photo: Photo) => void): () => void
+    /** Photographs as they arrive, and null when the satellite clears the
+     *  retained one (an empty payload on `cubesat/payload/photo`). */
+    subscribePhotos(listener: (photo: Photo | null) => void): () => void
 
     /**
      * The camera saying no, from the same topic the photographs arrive on.
@@ -165,12 +172,21 @@ export interface TelemetrySource {
      * business.
      *
      * Resolves only when the satellite says it deleted it. Rejects with the
-     * satellite's own reason when it refuses — the profile is `EXPO`, the
+     * satellite's own reason when it refuses — its access point is up, the
      * mission is the one being recorded, there is no such mission — and when no
      * answer comes at all, which is what a recorder that is not running looks
-     * like from here.
+     * like from here. That last rejection means **outcome unknown**, not "not
+     * deleted": a late answer is still matched, and reported through
+     * {@link subscribeDeletes}.
      */
     deleteMission(id: number): Promise<void>
+
+    /**
+     * Missions this page asked to delete whose confirmation arrived after
+     * {@link deleteMission} had already given up waiting. The archive listing
+     * catches up from here instead of showing a mission that is gone.
+     */
+    subscribeDeletes(listener: (missionId: number) => void): () => void
 
     /**
      * The photographs a mission has on disk, oldest first — the order the
@@ -189,7 +205,8 @@ export interface TelemetrySource {
     photoUrl(photo: Photo): string | null
 
     /** Publish a ground command. Rejects when {@link SourceCapabilities.commands}
-     *  is false, rather than resolving as though it had been sent. */
+     *  is false, and when the satellite is not reachable right now — a command
+     *  is never queued to go out later, when it may no longer be wanted. */
     send(command: Command): Promise<void>
 
     /** Release the transport. */

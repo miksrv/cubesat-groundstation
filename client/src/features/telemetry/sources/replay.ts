@@ -117,7 +117,11 @@ export class ReplaySource implements TelemetrySource {
             // Declared from what the recording actually holds: an export made
             // before radio_log existed has no traffic to replay, and a widget
             // fed by it could only ever be empty.
-            radio: recording.radio.length > 0
+            radio: recording.radio.length > 0,
+            // The history is a slice of the recording at the playhead, so it is
+            // re-read about as often as the playhead crosses a row (every
+            // 30 s / PLAYHEAD_STEP_S ticks) — cheap, it is all in memory.
+            historyRefreshMs: TICK_MS * 4
         }
     }
 
@@ -140,7 +144,7 @@ export class ReplaySource implements TelemetrySource {
         }
     }
 
-    public subscribePhotos(_listener: (photo: Photo) => void): () => void {
+    public subscribePhotos(_listener: (photo: Photo | null) => void): () => void {
         // An export carries no images: they are files on the satellite's card,
         // and bundling a mission's worth of them would be tens of megabytes of
         // static hosting. Declared absent in `capabilities` rather than
@@ -183,6 +187,11 @@ export class ReplaySource implements TelemetrySource {
             this.radioListeners.delete(listener)
             this.stopIfIdle()
         }
+    }
+
+    public subscribeDeletes(_listener: (missionId: number) => void): () => void {
+        // Nothing is ever deleted from a recording.
+        return () => undefined
     }
 
     public subscribeCommands(_listener: (echo: CommandEcho) => void): () => void {

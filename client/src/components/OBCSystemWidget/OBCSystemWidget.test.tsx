@@ -48,13 +48,13 @@ describe('OBCSystemWidget', () => {
             <OBCSystemWidget
                 live={{
                     ...mockLiveState,
-                    host: { ...mockLiveState.host!, profileRequested: 'EXPO' }
+                    host: { ...mockLiveState.host!, profileRequested: 'GROUND' }
                 }}
                 latest={mockTelemetryRecord}
                 isLoading={false}
             />
         )
-        expect(screen.getByText('FLIGHT — requested EXPO')).toBeInTheDocument()
+        expect(screen.getByText('FLIGHT — requested GROUND')).toBeInTheDocument()
     })
 
     it('shows the mission state and profile, which say what the computer is doing', () => {

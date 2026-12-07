@@ -11,7 +11,7 @@ import '@testing-library/jest-dom'
 const mission: MissionSummary = {
     id: 8,
     label: null,
-    profile: 'DEMO',
+    profile: 'FLIGHT',
     startedAt: '2026-08-29T01:48:41Z',
     endedAt: '2026-08-29T02:39:53Z',
     endReason: 'shutdown',
@@ -74,7 +74,7 @@ describe('MissionTimelineBar', () => {
         render(<MissionTimelineBar timeline={timeline} />)
         expect(screen.getByRole('dialog')).toBeInTheDocument()
         expect(screen.getByRole('heading', { name: 'MISSION ARCHIVE' })).toBeInTheDocument()
-        expect(screen.getByText(/#8 DEMO/)).toBeInTheDocument()
+        expect(screen.getByText(/#8 FLIGHT/)).toBeInTheDocument()
     })
 
     it('shows the error and the way back', () => {

@@ -38,7 +38,7 @@ describe('SubsystemStatusWidget', () => {
     it('shows FAIL for a subsystem OBC declared lost, and OFF for one the profile never started', () => {
         const obc = {
             ...mockLiveState.obc!,
-            profile: 'HOSTED' as const,
+            profile: 'MAINTENANCE' as const,
             subsystems: { watched: ['comms', 'eps'], lost: ['comms'] }
         }
         render(
