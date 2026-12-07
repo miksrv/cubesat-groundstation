@@ -104,6 +104,11 @@ export const createChartTooltip = (options?: {
 
     return {
         trigger: 'axis',
+        // On the page, not inside the chart: every card clips what overflows
+        // it (`panel-card` is overflow: hidden), so a tooltip drawn inside a
+        // small chart on the top row was cut off by its own card and could not
+        // be read. Appended to the body it floats over everything.
+        appendTo: 'body',
         backgroundColor: '#0a0a0a',
         borderColor: 'rgba(255,255,255,0.1)',
         borderWidth: 1,

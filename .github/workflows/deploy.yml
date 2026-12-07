@@ -11,7 +11,9 @@
 #
 # The satellite's own build is not deployed from here. It is served by the
 # `cubesat-dashboard` service in cubesat-sim from CUBESAT_DASHBOARD_ROOT, and
-# arrives on the Pi as `client/dist` built with PUBLIC_SOURCE=live.
+# arrives on the Pi as dashboard-live.tar.gz, attached to each release by
+# release.yml. A push to main touching client/ deploys this demo by itself;
+# `gh workflow run deploy.yml` re-deploys without a code change.
 #
 # There used to be an `api-deploy` job that shipped a PHP/CodeIgniter backend to
 # the same host. That backend is gone: no cloud service is deployed and none is
@@ -19,19 +21,21 @@
 
 name: Deploy
 
-# Auto-deploy is temporarily disabled (manual trigger only).
-# To re-enable, restore:
-#   push:
-#     branches:
-#       - main
-#     paths:
-#       - 'client/**'
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'client/**'
+      - '.github/workflows/deploy.yml'
+  # Manual run from the Actions tab or `gh workflow run deploy.yml`
   workflow_dispatch:
 
+# One deploy at a time, and never cancelled halfway: an upload cut off in the
+# middle would leave the site with an index.html pointing at missing bundles.
 concurrency:
-  group: deploy-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
 
 jobs:
   ui-deploy:
@@ -75,23 +79,32 @@ jobs:
         working-directory: client
 
       - name: Install LFTP
-        run: sudo apt install lftp
+        run: sudo apt-get install -y lftp
 
-      # Certificate verification stays on: the credentials below travel over
-      # this TLS session. (It used to be switched off here; if the host's
-      # certificate does not verify for the FTP hostname, fix the hostname or
-      # the certificate rather than switching verification off again.)
-      - name: Configure LFTP
-        run: mkdir -p ~/.lftp && echo "set ftp:ssl-force true; set ssl:verify-certificate true;" >> ~/.lftp/rc
-
-      - name: Load Secrets
-        run: echo "machine ${{ secrets.FTP_HOSTNAME }} login ${{ secrets.FTP_USERNAME }} password ${{ secrets.FTP_PASSWORD }}" > ~/.netrc
-
+      # One lftp session. The secrets reach it as environment variables, never
+      # pasted into the script or written to disk, and the server's certificate
+      # is verified over a forced TLS session (if it does not verify for the
+      # FTP hostname, fix the hostname or the certificate, never the check).
+      # Rsbuild writes index.html plus hashed bundles in static/: the new
+      # bundles go up first (old ones kept), then the index.html that uses
+      # them, and only then are the previous builds' bundles deleted, so a page
+      # loaded at any moment finds every file it asks for. Only static/ is
+      # synced with `--delete`; nothing else on the hosting is touched.
       - name: Upload UI
+        env:
+          FTP_HOSTNAME: ${{ secrets.FTP_HOSTNAME }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          LFTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
         run: |
-          lftp -e "rm -r static" ${{ secrets.FTP_HOSTNAME }} || true
-          lftp -e "rm favicon.png" ${{ secrets.FTP_HOSTNAME }} || true
-          lftp -e "rm index.html" ${{ secrets.FTP_HOSTNAME }} || true
-          lftp -e "rm .htaccess" ${{ secrets.FTP_HOSTNAME }} || true
-          lftp -e "mirror --parallel=100 -R dist /" ${{ secrets.FTP_HOSTNAME }}
-        working-directory: client
+          lftp --env-password -u "$FTP_USERNAME" "$FTP_HOSTNAME" <<'EOF'
+          set cmd:fail-exit yes
+          set ftp:ssl-force true
+          set ssl:verify-certificate true
+          mirror -R --parallel=10 static /static
+          put -O / index.html
+          mirror -R --delete --parallel=10 static /static
+          put -O / .htaccess
+          put -O / favicon.png
+          bye
+          EOF
+        working-directory: client/dist

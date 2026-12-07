@@ -1,5 +1,5 @@
 import type { ObservedEvent } from '../../features/events/observed'
-import { render, screen } from '../../test-utils'
+import { fireEvent, render, screen } from '../../test-utils'
 
 import MissionEventsWidget from './MissionEventsWidget'
 
@@ -45,5 +45,50 @@ describe('MissionEventsWidget', () => {
             />
         )
         expect(container.querySelector('[data-testid="skeleton"]')).toBeInTheDocument()
+    })
+})
+
+describe('MissionEventsWidget filter', () => {
+    const mixed: ObservedEvent[] = [
+        { id: '1-1', at: 1767268800, severity: 'info', message: 'beacon on - scheduled telemetry resumed' },
+        { id: '2-1', at: 1767268860, severity: 'warning', message: 'card full - captures refused' },
+        { id: '3-1', at: 1767268920, severity: 'critical', message: 'mission state SAFE -> CRITICAL' }
+    ]
+
+    it('shows everything by default and counts the alerts on their tab', () => {
+        render(
+            <MissionEventsWidget
+                events={mixed}
+                isLoading={false}
+            />
+        )
+        expect(screen.getByText('beacon on - scheduled telemetry resumed')).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'ALERTS 2' })).toBeInTheDocument()
+    })
+
+    it('narrows to warnings and criticals', () => {
+        render(
+            <MissionEventsWidget
+                events={mixed}
+                isLoading={false}
+            />
+        )
+        fireEvent.click(screen.getByRole('button', { name: 'ALERTS 2' }))
+        expect(screen.queryByText('beacon on - scheduled telemetry resumed')).not.toBeInTheDocument()
+        expect(screen.getByText('card full - captures refused')).toBeInTheDocument()
+        expect(screen.getByText('mission state SAFE -> CRITICAL')).toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', { name: 'ALL' }))
+        expect(screen.getByText('beacon on - scheduled telemetry resumed')).toBeInTheDocument()
+    })
+
+    it('says so when there are no alerts', () => {
+        render(
+            <MissionEventsWidget
+                events={[mixed[0]]}
+                isLoading={false}
+            />
+        )
+        fireEvent.click(screen.getByRole('button', { name: 'ALERTS' }))
+        expect(screen.getByText('No alerts')).toBeInTheDocument()
     })
 })

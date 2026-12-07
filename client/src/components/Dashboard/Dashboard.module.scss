@@ -31,10 +31,14 @@
     }
 }
 
-/* Satellite 3D view + orbit globe + ground-station link map + subsystem status */
+/* Satellite 3D view + ground-station link map + the camera, widest of the
+   three: in GROUND it is what a visitor at the desk looks at first. The
+   camera's width is chosen against the row's height (set by the 3D view): wide
+   enough that a 4:3 live frame fills its height and a 16:9 still loses only
+   thin bands, so the frame is picture rather than black. */
 .rowTop {
     display: grid;
-    grid-template-columns: 1fr 1.2fr 1.2fr 1fr;
+    grid-template-columns: 1fr 1.1fr 1.6fr;
     gap: 12px;
 
     @include breakpoint-tablet {
@@ -49,11 +53,11 @@
 /* Per-subsystem compact widgets */
 .rowSubsystems {
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(4, 1fr);
     gap: 12px;
 
     @include breakpoint-tablet {
-        grid-template-columns: repeat(3, 1fr);
+        grid-template-columns: repeat(2, 1fr);
     }
     @include breakpoint-mobile {
         grid-template-columns: repeat(2, 1fr);
@@ -73,27 +77,8 @@
     }
 }
 
-/* Live telemetry stream + MQTT bus monitor + orbit info (narrowest, last).
-   The last column matches .rowRadio's below, so Orbit Info and the Flight
-   Recorder share one edge. */
-.rowStream {
-    display: grid;
-    grid-template-columns: 1.4fr 1fr 0.8fr;
-    gap: 12px;
-
-    @include breakpoint-tablet {
-        grid-template-columns: 1fr 1fr;
-    }
-    @include breakpoint-mobile {
-        grid-template-columns: 1fr;
-        gap: 8px;
-    }
-}
-
 /* The radio session log with the flight recorder beside it. Grid items
-   stretch, so the two cards keep one height whichever is taller. The columns
-   sum like .rowStream's (2.4 = 1.4 + 1), so the recorder is exactly as wide
-   as Orbit Info above it. */
+   stretch, so the two cards keep one height whichever is taller. */
 .rowRadio {
     display: grid;
     grid-template-columns: 2.4fr 0.8fr;
@@ -108,10 +93,10 @@
     }
 }
 
-/* Mission console / quick commands / recent alerts */
+/* Mission console / quick commands */
 .rowConsole {
     display: grid;
-    grid-template-columns: 1.5fr 1fr 1fr;
+    grid-template-columns: 1.5fr 1fr;
     gap: 12px;
 
     @include breakpoint-tablet {
@@ -119,11 +104,67 @@
     }
 }
 
-.rightStack {
-    display: flex;
-    flex-direction: column;
+/* The raw stream, the bus diagram and the orbit globe. */
+.rowBottom {
+    display: grid;
+    grid-template-columns: 1.2fr 1fr 1fr;
     gap: 12px;
-    min-width: 0;
+
+    @include breakpoint-tablet {
+        grid-template-columns: 1fr 1fr;
+    }
+    @include breakpoint-mobile {
+        grid-template-columns: 1fr;
+        gap: 8px;
+    }
+}
+
+/* ---- The trip layout: a replayed mission, or the demo recording ---- */
+
+/* The route with its photographs, and the frame the playhead has reached. */
+.rowTripTop {
+    display: grid;
+    grid-template-columns: 1.7fr 1fr;
+    gap: 12px;
+
+    @include breakpoint-tablet {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* The attitude scene beside the charts. */
+.rowTripMiddle {
+    display: grid;
+    grid-template-columns: 1fr 2fr;
+    gap: 12px;
+
+    @include breakpoint-tablet {
+        grid-template-columns: 1fr;
+    }
+}
+
+.rowTripMiddleDemo {
+    display: grid;
+    grid-template-columns: 1fr 1.2fr 1.8fr;
+    gap: 12px;
+
+    @include breakpoint-tablet {
+        grid-template-columns: 1fr;
+    }
+}
+
+.rowTripCards {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+
+    @include breakpoint-tablet {
+        grid-template-columns: repeat(2, 1fr);
+    }
+    @include breakpoint-mobile {
+        grid-template-columns: 1fr;
+        gap: 8px;
+    }
 }
 
 /* One widget left in a row: the radio log is absent on a source whose recording

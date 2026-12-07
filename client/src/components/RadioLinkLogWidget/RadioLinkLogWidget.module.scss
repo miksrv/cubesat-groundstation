@@ -1,11 +1,16 @@
+@use '../../styles/mixins' as *;
+
 .panel {
-    height: 100%;
+    @include fill-card;
 }
 
 .empty {
+    @include fill-rest(120px);
+    @include flex-center;
+    text-align: center;
     color: var(--text-color-secondary);
     font-size: 0.72rem;
-    padding: 14px 0;
+    padding: 14px 24px;
 
     code {
         font-family: var(--font-family-mono);
@@ -14,8 +19,7 @@
 }
 
 .scroll {
-    max-height: 220px;
-    overflow-y: auto;
+    @include fill-rest(160px);
     overflow-x: auto;
 }
 

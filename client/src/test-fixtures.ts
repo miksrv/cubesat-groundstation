@@ -89,6 +89,7 @@ export const mockPayload: PayloadStatus = {
     camera: { device: 'Camera Module V2', present: true },
     storage: { freeMb: 21493.7, minFreeMb: 512.0, blocked: false },
     missionPhotos: { active: false, intervalSec: null, frames: 0, reason: null },
+    liveVideo: { permitted: true, active: false, viewers: 0, maxSessionSec: 300 },
     missionId: 42,
     photoDir: '/var/lib/cubesat/photos/42'
 }
@@ -122,7 +123,7 @@ export const mockHost: HostStatus = {
     timestamp: AT,
     profile: 'FLIGHT',
     profileRequested: 'FLIGHT',
-    network: { mode: 'off', ssid: null, clients: null, fallback: false },
+    network: { mode: 'off', ssid: null, clients: null, fallback: false, address: null },
     units: { 'cubesat@adcs.service': 'active', 'telegram-bot.service': 'inactive' },
     governor: 'powersave',
     errors: [],

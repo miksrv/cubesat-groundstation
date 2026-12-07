@@ -22,6 +22,7 @@ import type { AttitudeUpdate, ConnectionState, SourceCapabilities, TelemetrySour
 import type {
     Command,
     CommandEcho,
+    CommandResult,
     LiveState,
     MissionDetail,
     MissionSummary,
@@ -198,6 +199,11 @@ export class ReplaySource implements TelemetrySource {
         // A recording has no command bus: nothing was published while it played
         // back, and inventing traffic would put words in a satellite's mouth.
         // The console's own lines still appear; the bus lines simply do not.
+        return () => undefined
+    }
+
+    public subscribeCommandResults(_listener: (result: CommandResult) => void): () => void {
+        // Answers to commands, and a recording cannot be commanded.
         return () => undefined
     }
 

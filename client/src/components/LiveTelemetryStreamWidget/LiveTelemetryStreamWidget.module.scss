@@ -1,7 +1,7 @@
+@use '../../styles/mixins' as *;
+
 .panel {
-    height: 100%;
-    display: flex;
-    flex-direction: column;
+    @include fill-card;
 
     // Container's own header is a flex row without align-items, so it
     // stretches to the pause button's height and top-aligns the title
@@ -11,8 +11,7 @@
 }
 
 .stream {
-    height: 180px;
-    overflow-y: auto;
+    @include fill-rest(180px);
     font-family: var(--font-family-mono);
     font-size: 0.68rem;
     line-height: 1.6;

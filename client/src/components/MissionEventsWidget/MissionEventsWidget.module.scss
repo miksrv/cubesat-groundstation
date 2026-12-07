@@ -1,14 +1,61 @@
+@use '../../styles/mixins' as *;
+
 .panel {
-    height: 100%;
+    @include fill-card;
+
+    // Container's own header is a flex row without align-items, so it
+    // stretches to the buttons' height and top-aligns the title
+    > div:first-child {
+        align-items: center;
+    }
+}
+
+.filter {
+    display: inline-flex;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: var(--border-radius);
+    overflow: hidden;
+}
+
+.filterButton {
+    height: 22px;
+    background: transparent;
+    color: var(--text-color-secondary);
+    border: none;
+    font-size: 0.62rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    padding: 0 10px;
+    cursor: pointer;
+
+    & + & {
+        border-left: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    &:hover {
+        background: var(--button-default-background-hover);
+    }
+}
+
+.filterActive {
+    background: var(--button-default-background);
+    color: var(--text-color-primary);
+}
+
+.filterHasAlerts {
+    color: var(--color-orange);
+}
+
+.critical .message {
+    color: var(--color-red);
 }
 
 .list {
+    @include fill-rest(160px);
     list-style: none;
     display: flex;
     flex-direction: column;
     gap: 0;
-    max-height: 270px;
-    overflow-y: auto;
 }
 
 .item {
@@ -62,4 +109,8 @@
     color: var(--text-color-secondary);
     font-size: 0.72rem;
     padding: 8px 0;
+    /* In the middle of the log's area, like the camera's placeholder: an
+       empty log is a state worth stating, not a gap at the top of a card. */
+    margin: auto 0;
+    text-align: center;
 }

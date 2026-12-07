@@ -5,6 +5,7 @@ import { subscribeNotices } from '../../features/console/notices'
 import type {
     Command,
     CommandEcho,
+    CommandResult,
     LiveState,
     Profile,
     TelemetryRecord,
@@ -73,7 +74,7 @@ const HELP_TEXT = [
  *  locally, from the same telemetry the rest of the page renders. */
 type QueryName = 'ping' | 'pos' | 'sys' | 'env' | 'mission'
 
-type Parsed = { command: Command } | { query: QueryName } | { usage: string } | null
+export type Parsed = { command: Command } | { query: QueryName } | { usage: string } | null
 
 /**
  * COMMS' answer to `telemetry`, rendered. Nulls stay dashes: the bundle is
@@ -118,7 +119,7 @@ const snapshotLines = (snapshot: TelemetrySnapshot): string[] => {
  * to say what the arguments should have been, so bad arguments come back as a
  * usage line rather than a shrug.
  */
-const parse = (line: string): Parsed => {
+export const parseConsoleLine = (line: string): Parsed => {
     const words = line.replace(/^!/, '').split(/\s+/).filter(Boolean)
     if (words.length === 0) {
         return null
@@ -306,10 +307,49 @@ const answerQuery = (query: QueryName, live: LiveState, latest: TelemetryRecord 
  *  grow it without end. */
 const MAX_LINES = 400
 
+/** How a line is coloured: the default green for what was typed and what the
+ *  satellite said in the ordinary course, and three for an answer's outcome. */
+type Tone = 'ok' | 'warn' | 'error' | 'muted'
+
+interface Line {
+    text: string
+    tone?: Tone
+}
+
+const TONE_OF: Record<CommandResult['status'], Tone> = {
+    accepted: 'muted',
+    done: 'ok',
+    refused: 'warn',
+    failed: 'error'
+}
+
+/**
+ * One answer from `cubesat/command/result`, printed under the command it
+ * answers the way a shell prints a program's output: the service, the outcome,
+ * the satellite's own sentence.
+ */
+export const resultLine = (result: CommandResult): Line => ({
+    text: `  ↳ ${result.service} ${result.status}: ${result.message}`,
+    tone: TONE_OF[result.status]
+})
+
+/** How long a command may go unanswered before the console says so. Every
+ *  handler answers at once, so silence this long means the service is not
+ *  running, or the satellite did not hear. */
+export const ANSWER_WAIT_MS = 15_000
+
+/** After an `accepted`, how long the outcome may take: a profile switch runs
+ *  systemd and the network, and a reboot waits 15 s before it starts. */
+export const OUTCOME_WAIT_MS = 90_000
+
+/** How many commands the console keeps track of at once. Answers to older
+ *  ones still print; they just cannot time out. */
+const MAX_TRACKED = 100
+
 const MissionConsoleWidget: React.FC<Props> = ({ live, latest, disabled = false }) => {
-    const [lines, setLines] = useState<string[]>([
-        'CubeSat Mission Console v1.0',
-        'Type "help" for a list of commands.'
+    const [lines, setLines] = useState<Line[]>([
+        { text: 'CubeSat Mission Console v1.0' },
+        { text: 'Type "help" for a list of commands.' }
     ])
     const [input, setInput] = useState('')
     const source = getSource()
@@ -321,13 +361,64 @@ const MissionConsoleWidget: React.FC<Props> = ({ live, latest, disabled = false 
         }
     }, [lines])
 
-    const print = (text: string | string[]) => {
+    const print = (text: string | Line | Array<string | Line>) => {
         // Trimmed from the head: the transcript now carries the bus traffic as
         // well as what was typed, and a stand left open all day would
         // otherwise grow one array without limit. Oldest lines are the ones to
         // lose — this is a terminal, and the prompt is at the bottom.
-        setLines((prev) => [...prev, ...(Array.isArray(text) ? text : [text])].slice(-MAX_LINES))
+        const added = (Array.isArray(text) ? text : [text]).map((line) =>
+            typeof line === 'string' ? { text: line } : line
+        )
+        setLines((prev) => [...prev, ...added].slice(-MAX_LINES))
     }
+
+    // Commands waiting for an answer, by request id. `final` marks one that has
+    // had its last word, so a late echo does not start a wait that can only
+    // end in a false "no answer".
+    const tracked = useRef(new Map<string, { timer?: ReturnType<typeof setTimeout>; final: boolean }>())
+
+    const track = (requestId: string, waitMs: number | null) => {
+        const entries = tracked.current
+        const previous = entries.get(requestId)
+        if (previous?.timer) {
+            clearTimeout(previous.timer)
+        }
+        entries.delete(requestId)
+        if (waitMs == null) {
+            entries.set(requestId, { final: true })
+        } else {
+            const timer = setTimeout(() => {
+                entries.set(requestId, { final: true })
+                print({
+                    text: `  ↳ no ${previous ? 'further ' : ''}answer within ${waitMs / 1000} s`,
+                    tone: 'warn'
+                })
+            }, waitMs)
+            entries.set(requestId, { timer, final: false })
+        }
+        while (entries.size > MAX_TRACKED) {
+            const [oldest, entry] = entries.entries().next().value as [
+                string,
+                { timer?: ReturnType<typeof setTimeout> }
+            ]
+            if (entry.timer) {
+                clearTimeout(entry.timer)
+            }
+            entries.delete(oldest)
+        }
+    }
+
+    useEffect(
+        () => () => {
+            tracked.current.forEach((entry) => {
+                if (entry.timer) {
+                    clearTimeout(entry.timer)
+                }
+            })
+            tracked.current.clear()
+        },
+        []
+    )
 
     // The `telemetry` command used to be write-only: the answer lands on
     // `cubesat/comms/data`, which nothing subscribed to, so the console
@@ -339,35 +430,41 @@ const MissionConsoleWidget: React.FC<Props> = ({ live, latest, disabled = false 
         []
     )
 
-    // A refused capture answers on `cubesat/payload/photo`, not on any status
-    // topic. Without this line a command goes out and nothing follows, which
-    // reads as success.
-    //
-    // Both spellings of the no are printed where both arrived: `reason` is the
-    // sentence with the numbers in it, `reason_code` the one word the radio
-    // carries as `err=state`. An operator comparing this console with what a
-    // phone in the field was told is comparing the code, so it is shown in the
-    // radio's own syntax rather than translated.
-    useEffect(
-        () =>
-            getSource().subscribePhotoRefusals((refusal) => {
-                const code = refusal.reasonCode != null ? `err=${refusal.reasonCode}` : null
-                print(
-                    refusal.reason != null
-                        ? `Camera refused: ${refusal.reason}${code != null ? ` (${code})` : ''}`
-                        : `Camera refused: ${code ?? 'no reason given'}`
-                )
-            }),
-        []
-    )
-
     // Every command that crosses `cubesat/command`, whoever put it there: this
     // console, the Quick Commands panel beside it, a phone, the `cubesat` CLI,
     // or an uplink COMMS relayed off the radio. Printing the *traffic* rather
     // than each widget's own narration is what makes this a log of the satellite
     // instead of a log of this tab's intentions — and it is the visible form of
     // "every command works identically over MQTT and over LoRa".
-    useEffect(() => getSource().subscribeCommands((echo) => print(busLine(echo))), [])
+    //
+    // An echo carrying a request id starts the wait for its answer — unless
+    // the answer got here first, which the broker does not rule out.
+    useEffect(
+        () =>
+            getSource().subscribeCommands((echo) => {
+                print(busLine(echo))
+                if (echo.requestId != null && !tracked.current.has(echo.requestId)) {
+                    track(echo.requestId, ANSWER_WAIT_MS)
+                }
+            }),
+        []
+    )
+
+    // What became of each command (contract 1.3.0), printed under it. Every
+    // answer is printed, including ones to commands from a phone or the radio:
+    // this console is the log of the satellite, not of this tab. A camera
+    // refusal arrives here too, so it is no longer printed off
+    // `payload_photo` as well.
+    useEffect(
+        () =>
+            getSource().subscribeCommandResults((result) => {
+                print(resultLine(result))
+                if (result.requestId != null) {
+                    track(result.requestId, result.status === 'accepted' ? OUTCOME_WAIT_MS : null)
+                }
+            }),
+        []
+    )
 
     // What a widget could not say for itself: a publish that never reached the
     // broker has no echo above, and it is the failure most worth not missing.
@@ -416,7 +513,7 @@ const MissionConsoleWidget: React.FC<Props> = ({ live, latest, disabled = false 
             return
         }
 
-        const parsed = parse(cmd)
+        const parsed = parseConsoleLine(cmd)
         if (parsed == null) {
             print(`Unknown command: "${raw}". Type "help" for a list of commands.`)
             return
@@ -454,9 +551,9 @@ const MissionConsoleWidget: React.FC<Props> = ({ live, latest, disabled = false 
                 {lines.map((line, idx) => (
                     <div
                         key={idx}
-                        className={styles.line}
+                        className={line.tone ? `${styles.line} ${styles[line.tone]}` : styles.line}
                     >
-                        {line}
+                        {line.text}
                     </div>
                 ))}
             </div>

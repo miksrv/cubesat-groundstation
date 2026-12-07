@@ -18,6 +18,9 @@ interface Props {
     isLoading: boolean
 }
 
+/** Amber above this: ten degrees short of where the Pi starts to throttle. */
+const SOC_WARN_C = 70
+
 const formatUptime = (seconds: number | null | undefined): string => {
     if (seconds == null) {
         return '—'
@@ -134,6 +137,16 @@ const OBCSystemWidget: React.FC<Props> = React.memo(({ live, latest, isLoading }
                     <UsageBar
                         label='Swap Usage'
                         percent={latest?.swapPercent ?? null}
+                    />
+                    {/* The SoC is the one thermometer on board that can get into
+                        trouble: it throttles at 80 °C. Amber from 70 so the warning
+                        comes before the throttling does. The trend is in Telemetry
+                        Graphs; this row used to live in a Temperatures card. */}
+                    <MetaRow
+                        label='SoC temp'
+                        value={latest?.cpuTemperature != null ? `${latest.cpuTemperature.toFixed(1)}°C` : '—'}
+                        warn={latest?.cpuTemperature != null && latest.cpuTemperature > SOC_WARN_C}
+                        title='The Raspberry Pi throttles at 80 °C'
                     />
                     <MetaRow
                         label='Uptime'

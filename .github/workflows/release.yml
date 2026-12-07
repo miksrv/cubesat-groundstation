@@ -1,0 +1,63 @@
+# Attaches the satellite's build of the interface to every release.
+#
+# The satellite serves the interface from /var/lib/cubesat/dashboard and never
+# builds it (Node and node_modules have no business on its SD card). This job
+# builds it once, with PUBLIC_SOURCE=live — the bundle that talks to a real
+# satellite's broker and REST — and attaches it as dashboard-live.tar.gz, with
+# index.html at the root of the archive. On the satellite's side:
+#
+#   ./scripts/deploy-dashboard.sh v1.2.0 mik@cubesat     # in cubesat-sim
+#
+# so a deploy needs curl and rsync, not this checkout or a particular laptop,
+# and what runs on the satellite is a tag. The public demo is not built here: it
+# is the replay build, deployed by deploy.yml.
+name: Release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  dashboard-live:
+    name: Attach dashboard-live.tar.gz
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
+
+      - name: Enable corepack
+        run: corepack enable
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'yarn'
+          cache-dependency-path: 'client/yarn.lock'
+
+      - name: Install dependencies
+        working-directory: client
+        run: yarn install --immutable
+
+      # The release must not ship an interface that disagrees with the
+      # satellite contract it was tested against.
+      - name: Tests
+        working-directory: client
+        run: yarn test
+
+      - name: Build (PUBLIC_SOURCE=live)
+        working-directory: client
+        run: PUBLIC_SOURCE=live yarn build
+
+      - name: Pack
+        run: tar -czf dashboard-live.tar.gz -C client/dist .
+
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" dashboard-live.tar.gz --clobber

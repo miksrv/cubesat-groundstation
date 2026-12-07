@@ -9,7 +9,9 @@ yarn install
 yarn dev                          # http://localhost:3000, live source; /api proxied to DASHBOARD_URL
 yarn demo                         # the same, replaying the bundled recording
 yarn test && yarn typecheck && yarn eslint:check && yarn prettier:check
+yarn contract:update latest       # refresh src/contract/satellite-contract.json (tag, latest or a sim checkout)
 yarn build                        # live: the satellite's copy, served by cubesat-dashboard
+                                  # (released as dashboard-live.tar.gz by release.yml)
 yarn build:demo                   # replay: the public demo
 ```
 
@@ -23,4 +25,4 @@ yarn build:demo                   # replay: the public demo
 - Served from the domain root: asset URLs start at `/`.
 - `deploy/demo/.htaccess` is copied in for Apache (SPA fallback for refreshes and stale deep links,
   cache headers). Any other static host works too; give it an `index.html` fallback.
-- Deployed by `.github/workflows/deploy.yml` (manual run), which uploads `dist/` over FTPS.
+- Deployed by `.github/workflows/deploy.yml` on every push to `main` that touches `client/` (or by hand: `gh workflow run deploy.yml`), which uploads `dist/` over FTPS.

@@ -80,6 +80,17 @@ is wrong.
 That direction is deliberate: a shape invented here would leave the emulated source faithful to
 something that does not exist.
 
+**And it is checked, not just stated.** The satellite publishes its contract as data:
+`contract.json`, generated from its own code and attached to every `cubesat-sim` release. A copy lives
+in `client/src/contract/satellite-contract.json` (refresh with `yarn contract:update <tag|latest|path>`),
+and `client/src/contract/contract.test.ts` holds this page against it: the topic names, the profile
+and state enums, the console vocabulary (every radio line must parse to the same JSON here), and every
+decoder (a field the satellite sends and no decoder reads must be listed in `IGNORED` with a reason; a
+field a decoder reads that the satellite never sends fails). Live, the page also asks the satellite
+for `/api/contract` on every connect and says in the console when the versions disagree: a newer
+minor means fields this page does not show, a different major means something it relies on may be
+gone.
+
 **Null means withheld, and it is never a zero.** The satellite refuses to publish a value it cannot
 justify — `yaw` is null until the magnetometer is calibrated, because the BNO055 reports a *constant*
 below that rather than a poor estimate; `uv_index` is null until the SEN0501 board revision is known,
@@ -116,6 +127,7 @@ appear:
 - **The orbit is a simulation** (`src/features/orbit/simulate.ts`). The satellite sits on a desk,
   goes to a science fair and rides to work in a backpack; it has no orbit and never will. The
   parameters are the ISS's, rounded — a real orbit rather than numbers chosen to look plausible.
+  It is drawn on the Orbit & Ground Track globe only, never on the map of where the satellite is.
   The *real* position comes from the GNSS receiver, and only from rows where `fix` is true.
 - **The mission log is what this page witnessed** (`src/features/events/observed.ts`). The satellite
   keeps no events table. The log starts empty on every load and says so, because nothing recorded
@@ -171,7 +183,8 @@ PUBLIC_BROKER_URL=ws://cubesat.local:9001 yarn dev
 
 ```bash
 cd client
-yarn test              # jest
+yarn test              # jest, including the satellite contract
+yarn contract:update latest   # refresh the vendored contract.json from a cubesat-sim release
 yarn eslint:check
 yarn prettier:check
 ```
@@ -184,21 +197,23 @@ is the cheapest possible proof that the abstraction holds.
 
 **The public demo** lives at **https://cubesat.miksoft.pro/**. It is built with `yarn build:demo`
 (`PUBLIC_SOURCE=replay`) and mirrored over FTPS to that domain's document root on Apache shared
-hosting by `.github/workflows/deploy.yml` (manual trigger; secrets `FTP_HOSTNAME`, `FTP_USERNAME`,
+hosting by `.github/workflows/deploy.yml` on every push to `main` that touches `client/` (secrets `FTP_HOSTNAME`, `FTP_USERNAME`,
 `FTP_PASSWORD`). The bundle replays a recording compiled into it: it carries no MQTT client, opens
 no connection and makes no request to any satellite — the console answers the queries from the
 recording and refuses commands with "this is a recording". Assets are referenced from `/`, so it
 must be served from a domain root. It works with no rewrite rules, which holds while there is no
 `react-router`; `client/deploy/demo/.htaccess` (copied into the demo build only) still adds the SPA
-fallback and cache headers. Third-party requests it does make: Carto map tiles, Google Fonts, and
+fallback and cache headers. Third-party requests it does make: Esri map tiles, Google Fonts, and
 the glyph data drei's `Text` loads from jsDelivr.
 
 To build it locally and look: `cd client && yarn build:demo && npx serve dist` (any static server).
 
-**The satellite's copy** is not deployed from here. `client/dist`, built with `PUBLIC_SOURCE=live`,
-is copied onto the Pi and served by the `cubesat-dashboard` service from `CUBESAT_DASHBOARD_ROOT`.
-Building React on a Pi 4 costs minutes and a `node_modules` tree on the SD card to produce a few
-megabytes of static files, so the artefact travels rather than the source.
+**The satellite's copy** is a release asset. Publishing a release runs `.github/workflows/release.yml`:
+tests, `PUBLIC_SOURCE=live yarn build`, and `dashboard-live.tar.gz` attached to the release. On the
+satellite's side `cubesat-sim/scripts/deploy-dashboard.sh <tag|latest> user@host` downloads it and
+rsyncs it into the directory `cubesat-dashboard` serves (`CUBESAT_DASHBOARD_ROOT`). Building React on
+a Pi 4 costs minutes and a `node_modules` tree on the SD card to produce a few megabytes of static
+files, so the artefact travels rather than the source.
 
 ## What used to be here
 

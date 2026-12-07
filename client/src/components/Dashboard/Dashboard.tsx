@@ -1,12 +1,15 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 
 import { useObservedEvents } from '../../features/events/useObservedEvents'
+import { useOperatorLocation } from '../../features/location/useOperatorLocation'
 import { useOrbit } from '../../features/orbit/useOrbit'
 import { useSunInstant } from '../../features/orbit/useSunInstant'
 import type { TelemetryRecord } from '../../features/telemetry/types'
 import { EMPTY_LIVE_STATE } from '../../features/telemetry/types'
 import { getSource, useCameraShot, useConnection, useLiveState, useRadioLog } from '../../features/telemetry/useSource'
-import { useReplayShot } from '../../features/timeline/useReplayShot'
+import { placePhotos } from '../../features/timeline/photoPositions'
+import { epochOf } from '../../features/timeline/playback'
+import { useMissionPhotos, useReplayShot } from '../../features/timeline/useReplayShot'
 import { useTimeline } from '../../features/timeline/useTimeline'
 import ADCSWidget from '../ADCSWidget/ADCSWidget'
 import CameraViewWidget from '../CameraViewWidget/CameraViewWidget'
@@ -17,19 +20,18 @@ import MissionConsoleWidget from '../MissionConsoleWidget/MissionConsoleWidget'
 import MissionEventsWidget from '../MissionEventsWidget/MissionEventsWidget'
 import MissionStatusBar from '../MissionStatusBar/MissionStatusBar'
 import MissionTimelineBar from '../MissionTimelineBar/MissionTimelineBar'
+import MissionTrackMap from '../MissionTrackMap/MissionTrackMap'
 import MqttBusMonitorWidget from '../MqttBusMonitorWidget/MqttBusMonitorWidget'
 import OBCSystemWidget from '../OBCSystemWidget/OBCSystemWidget'
 import OrbitGroundTrack from '../OrbitGroundTrack/OrbitGroundTrack'
-import OrbitInfoWidget from '../OrbitInfoWidget/OrbitInfoWidget'
+// Hidden, not deleted (2026-12-06): may come back.
+// import OrbitInfoWidget from '../OrbitInfoWidget/OrbitInfoWidget'
 import PayloadWidget from '../PayloadWidget/PayloadWidget'
 import PowerSystemWidget from '../PowerSystemWidget/PowerSystemWidget'
 import QuickCommandsWidget from '../QuickCommandsWidget/QuickCommandsWidget'
 import RadioLinkLogWidget from '../RadioLinkLogWidget/RadioLinkLogWidget'
-import RecentAlertsWidget from '../RecentAlertsWidget/RecentAlertsWidget'
 import Satellite3DView from '../Satellite3DView/Satellite3DView'
-import SubsystemStatusWidget from '../SubsystemStatusWidget/SubsystemStatusWidget'
 import TelemetryGraphsWidget from '../TelemetryGraphsWidget/TelemetryGraphsWidget'
-import ThermalSystemWidget from '../ThermalSystemWidget/ThermalSystemWidget'
 
 import styles from './Dashboard.module.scss'
 
@@ -72,21 +74,25 @@ const HISTORY_REFRESH_MS = 30_000
  * active, the widgets receive the state and rows derived from its one clock
  * instead of the live ones, and the 3D scene reads the timeline's attitude ref.
  *
- * **The set of widgets never changes.** An earlier version removed the ones fed
- * by the live link for the duration of a replay, on the argument that showing
- * them against a past clock would mix two nows. The argument was right and the
- * remedy was wrong: the grid rebuilt itself on entering and leaving a replay,
- * which is a worse thing to do to somebody watching than any of it. So every
- * widget stays where it is, and each one is given the replayed equivalent of
- * what it shows — the mission's own events, its own radio traffic, its own
- * photographs at the playhead. Where a recording holds no equivalent, the widget
- * says so rather than showing the live value: `host_status` has no columns in
- * `telemetry`, so the Wi-Fi half of the link panel is honestly blank in a replay.
+ * **Two layouts: the satellite now, and a trip afterwards** (2026-12-06).
+ * Until then the set of widgets never changed, on the argument that a grid
+ * rebuilding itself on entering a replay is a jarring thing to do to somebody
+ * watching. That held while a replay was an occasional glance back; it stopped
+ * holding once replay became the way a trip is reviewed, because half the live
+ * page — the console, the quick commands, the Wi-Fi panel, the bus monitor —
+ * has nothing to say about last Tuesday, and the one thing a review needs, the
+ * route with the photographs on it, had no place on the live page at all. So a
+ * replay gets its own page: the track and its photographs first, then what the
+ * satellite saw and measured along it. The switch happens once, on entering and
+ * leaving, never while either is on screen.
+ *
+ * The bundled demo recording is a trip too, played rather than picked, and it
+ * gets the same page.
  *
  * The two that command rather than display — the console and the quick commands
- * — stay on the page and are **disabled**: there is no present to command while
- * a past afternoon is on screen, and a button that quietly published into the
- * live satellite would be the worst of the three options.
+ * — are not on the replay page at all: there is no present to command while a
+ * past afternoon is on screen. On the demo recording they are on neither page,
+ * for the same reason.
  */
 const Dashboard: React.FC = () => {
     const live = useLiveState()
@@ -103,7 +109,21 @@ const Dashboard: React.FC = () => {
     // And the frame a replayed mission had taken by the playhead: the last one
     // whose moment has passed, never the nearest, because a photograph shown
     // before it was taken puts the satellite somewhere it had not reached.
-    const replayShot = useReplayShot(timeline.detail?.mission.id ?? null, timeline.playhead)
+    const replaying = timeline.phase === 'ready'
+    const recording = getSource().kind === 'replay'
+    // The live page only: a recording's ground station is the default one,
+    // and a public demo has no business asking a visitor where they are.
+    const operator = useOperatorLocation(!recording)
+    // The photographs of the trip on screen, once per mission: the replayed
+    // camera and the pins on the track map read the same list. The demo's trip
+    // is the mission its recording has open; the live page needs no list.
+    const tripMissionId = replaying
+        ? (timeline.detail?.mission.id ?? null)
+        : recording
+          ? (live.dhs?.mission?.id ?? null)
+          : null
+    const missionPhotos = useMissionPhotos(tripMissionId)
+    const replayShot = useReplayShot(missionPhotos, timeline.detail?.mission.id ?? null, timeline.playhead)
 
     const [history, setHistory] = useState<TelemetryRecord[]>([])
     const [historyError, setHistoryError] = useState(false)
@@ -147,12 +167,9 @@ const Dashboard: React.FC = () => {
         }
     }, [])
 
-    const replaying = timeline.phase === 'ready'
-    // Which sky the globe is shaded with. The live view and the `yarn demo`
-    // replay draw the viewer's present; a mission off the timeline draws its own
-    // afternoon, so the terminator crosses its track where it actually did.
-    // `useSunInstant` carries the argument for that split.
-    const sunInstant = useSunInstant(replaying ? timeline.playhead : null)
+    // Which sky the globe is shaded with: the viewer's present. The globe is
+    // on the live page only, and `useSunInstant` carries the argument.
+    const sunInstant = useSunInstant(null)
     // One clock: while the timeline is active every widget reads its instant.
     // Before the mission's first row the replayed state is honestly empty —
     // nothing had been recorded yet — never the live satellite's present.
@@ -171,12 +188,87 @@ const Dashboard: React.FC = () => {
     // reporting and simply has no mission open.
     const connecting = !replaying && live.obc == null && !historyLoaded
 
+    // The trip's route. A picked mission has all of it, so the map can show the
+    // part still ahead of the playhead; the demo has what it has played so far.
+    const track = replaying ? (timeline.detail?.telemetry ?? []) : shownHistory
+    const trackPlayhead = replaying ? timeline.playhead : latest != null ? epochOf(latest.timestamp) : null
+    // On the demo only what has been taken by now: its later photographs exist
+    // in the listing already, and pinning them would give the ending away.
+    const tripPhotos = useMemo(
+        () => (replaying || trackPlayhead == null ? missionPhotos : missionPhotos.filter((p) => p.at <= trackPlayhead)),
+        [replaying, trackPlayhead, missionPhotos]
+    )
+    const placedPhotos = useMemo(() => placePhotos(tripPhotos, track), [tripPhotos, track])
+
+    const radioAvailable = getSource().capabilities.radio
+    const radioLog = radioAvailable ? (
+        <RadioLinkLogWidget
+            events={shownRadio}
+            emptyMessage={
+                replaying ? 'This mission recorded no radio traffic — it may predate the radio log.' : undefined
+            }
+        />
+    ) : null
+    const camera = (
+        <CameraViewWidget
+            shot={shownShot}
+            photosAvailable={getSource().capabilities.photos}
+            isLoading={connecting}
+            // Live video is the satellite now; a trip on screen is not.
+            liveVideo={replaying || recording ? null : (shown.payload?.liveVideo ?? null)}
+            liveVideoUrl={getSource().capabilities.liveVideoUrl}
+            emptyHint={replaying || recording ? 'No photograph taken yet at this point of the trip' : undefined}
+        />
+    )
+    const attitudeView = (
+        <Satellite3DView
+            adcs={shown.adcs}
+            isLoading={connecting}
+            attitude={replaying ? timeline.attitudeRef : undefined}
+        />
+    )
+    const graphs = (
+        <TelemetryGraphsWidget
+            history={shownHistory}
+            isLoading={connecting}
+        />
+    )
+    const eventsLog = (
+        <MissionEventsWidget
+            events={shownEvents}
+            isLoading={false}
+        />
+    )
+    const power = (
+        <PowerSystemWidget
+            eps={shown.eps}
+            obc={shown.obc}
+            history={shownHistory}
+            isLoading={connecting}
+        />
+    )
+    const adcsCard = (
+        <ADCSWidget
+            adcs={shown.adcs}
+            obc={shown.obc}
+            isLoading={connecting}
+        />
+    )
+    const payloadCard = (
+        <PayloadWidget
+            payload={shown.payload}
+            science={shown.science}
+            obc={shown.obc}
+            isLoading={connecting}
+        />
+    )
+
     return (
         <div className={styles.dashboard}>
             <MissionStatusBar
                 live={shown}
                 latest={latest}
-                orbit={replaying ? null : orbit}
+                network={live.host?.network ?? null}
                 isLoading={connecting}
                 connection={connection}
             />
@@ -194,162 +286,135 @@ const Dashboard: React.FC = () => {
             {!replaying && live.host != null && live.host.errors.length > 0 && (
                 <div className={styles.errorBanner}>⚠ HOSTD: {live.host.errors.join(' · ')}</div>
             )}
-            <main className={styles.grid}>
-                <div className={styles.rowTop}>
-                    <Satellite3DView
-                        adcs={shown.adcs}
-                        isLoading={connecting}
-                        attitude={replaying ? timeline.attitudeRef : undefined}
-                    />
-                    <OrbitGroundTrack
-                        latest={latest}
-                        history={shownHistory}
-                        orbit={replaying ? null : orbit}
-                        sunInstant={sunInstant}
-                        isLoading={connecting}
-                    />
-                    {/* The mission's own position, and — in a replay — nothing
-                        for the Wi-Fi half: `host_status` has no columns in the
-                        telemetry table, so a recording cannot say what the
-                        network was doing. Blank is the honest answer; the live
-                        values would be this afternoon's, next to a track from
-                        last week. */}
-                    <GroundStationLinkMap
-                        adcs={shown.adcs}
-                        comms={shown.comms}
-                        host={shown.host}
-                        isLoading={connecting}
-                    />
-                    <div className={styles.rightStack}>
-                        <SubsystemStatusWidget
+            {replaying || recording ? (
+                <main
+                    className={styles.grid}
+                    data-layout='trip'
+                >
+                    {/* The route first: on a trip that is the story, and the
+                        photographs are pinned where they were taken. The camera
+                        beside it shows the frame the playhead has reached. */}
+                    <div className={styles.rowTripTop}>
+                        <MissionTrackMap
+                            track={track}
+                            playhead={trackPlayhead}
+                            photos={placedPhotos}
+                            photoCount={tripPhotos.length}
+                            isLoading={connecting}
+                        />
+                        {camera}
+                    </div>
+                    {/* The public demo flies the satellite along the
+                        simulated orbit to the default ground station: there
+                        is no satellite behind it to place on a map. */}
+                    <div className={recording ? styles.rowTripMiddleDemo : styles.rowTripMiddle}>
+                        {attitudeView}
+                        {recording && (
+                            <GroundStationLinkMap
+                                adcs={null}
+                                comms={shown.comms}
+                                host={null}
+                                isLoading={false}
+                                orbit={orbit}
+                            />
+                        )}
+                        {graphs}
+                    </div>
+                    <div className={styles.rowTripCards}>
+                        {power}
+                        {adcsCard}
+                        {payloadCard}
+                        {eventsLog}
+                    </div>
+                    {radioLog}
+                </main>
+            ) : (
+                <main
+                    className={styles.grid}
+                    data-layout='live'
+                >
+                    <div className={styles.rowTop}>
+                        {attitudeView}
+                        {/* The satellite's own position and both links. */}
+                        <GroundStationLinkMap
+                            adcs={shown.adcs}
+                            comms={shown.comms}
+                            host={shown.host}
+                            isLoading={connecting}
+                            operator={operator}
+                        />
+                        {/* The widest of the three: in GROUND the camera is
+                            what a visitor at the desk looks at first. */}
+                        {camera}
+                    </div>
+                    {/* Temperatures used to be a fifth card here. Each reading
+                        is now on the card of the subsystem that owns the
+                        thermometer, and its trend is in the graphs. */}
+                    <div className={styles.rowSubsystems}>
+                        {power}
+                        {adcsCard}
+                        <OBCSystemWidget
                             live={shown}
                             latest={latest}
                             isLoading={connecting}
                         />
-                        {/* In a replay this is the mission's own photography:
-                            a frame every five minutes, changing as the playhead
-                            reaches each one. On a source with no photographs at
-                            all the widget stays and its empty state says why. */}
-                        <CameraViewWidget
-                            shot={shownShot}
-                            photosAvailable={getSource().capabilities.photos}
+                        {payloadCard}
+                    </div>
+                    <div className={styles.rowGraphs}>
+                        {graphs}
+                        {/* One log with an alerts filter: Recent Alerts was this
+                            list filtered, so every alert was shown twice. */}
+                        {eventsLog}
+                    </div>
+                    {/* The radio session log with the flight recorder beside it —
+                        what the radio is saying and what DHS is writing down are
+                        the two journals of the satellite. A source whose
+                        recording predates radio_log declares the channel absent,
+                        and the recorder takes the full row. */}
+                    <div className={`${styles.rowRadio} ${!radioAvailable ? styles.rowSolo : ''}`}>
+                        {radioLog}
+                        <FlightRecorderWidget
+                            dhs={shown.dhs}
+                            obc={shown.obc}
                             isLoading={connecting}
                         />
                     </div>
-                </div>
-                <div className={styles.rowSubsystems}>
-                    <PowerSystemWidget
-                        eps={shown.eps}
-                        obc={shown.obc}
-                        history={shownHistory}
-                        isLoading={connecting}
-                    />
-                    <ThermalSystemWidget
-                        latest={latest}
-                        history={shownHistory}
-                        adcs={shown.adcs}
-                        science={shown.science}
-                        isLoading={connecting}
-                    />
-                    <ADCSWidget
-                        adcs={shown.adcs}
-                        obc={shown.obc}
-                        isLoading={connecting}
-                    />
-                    <OBCSystemWidget
-                        live={shown}
-                        latest={latest}
-                        isLoading={connecting}
-                    />
-                    <PayloadWidget
-                        payload={shown.payload}
-                        science={shown.science}
-                        obc={shown.obc}
-                        isLoading={connecting}
-                    />
-                </div>
-                <div className={styles.rowGraphs}>
-                    <TelemetryGraphsWidget
-                        history={shownHistory}
-                        isLoading={connecting}
-                    />
-                    <MissionEventsWidget
-                        events={shownEvents}
-                        isLoading={false}
-                    />
-                </div>
-                {/* Orbit Info sits last so its column lines up with the Flight
-                    Recorder in the row below — the two narrow cards share one
-                    edge instead of staggering the grid. */}
-                <div className={styles.rowStream}>
-                    <LiveTelemetryStreamWidget
-                        latest={latest}
-                        isLoading={connecting}
-                    />
-                    {/* Fed by `shown`, so in a replay the diagram draws the
-                        subsystems that were reporting when the row was written
-                        rather than the ones reporting now. */}
-                    <MqttBusMonitorWidget live={shown} />
-                    {/* The orbital view is a simulation of *now*, so a replay
-                        has none to show and the panel says it is waiting rather
-                        than animating a position unrelated to the track beside
-                        it. */}
-                    <OrbitInfoWidget orbit={replaying ? null : orbit} />
-                </div>
-                {/* The radio session log with the flight recorder beside it —
-                    what the radio is saying and what DHS is writing down are
-                    the two journals of the satellite. The row stays during a
-                    timeline replay and shows the mission's own `radio_log`
-                    against the playhead. The log renders only where radio
-                    traffic can arrive at all:
-                    a source whose recording predates radio_log declares the
-                    channel absent rather than delivering an empty table, and
-                    the recorder takes the full row. WeatherWidget used to sit
-                    in this slot; it is hidden, not deleted — it was filler,
-                    and the recorder is telemetry. */}
-                <div className={`${styles.rowRadio} ${!getSource().capabilities.radio ? styles.rowSolo : ''}`}>
-                    {getSource().capabilities.radio && (
-                        <RadioLinkLogWidget
-                            events={shownRadio}
-                            emptyMessage={
-                                replaying
-                                    ? 'This mission recorded no radio traffic — it may predate the radio log.'
-                                    : undefined
-                            }
+                    <div className={styles.rowConsole}>
+                        {/* `live` and the live host metrics: the console answers
+                            about the satellite, never about a recording. */}
+                        <MissionConsoleWidget
+                            live={live}
+                            latest={history[0] ?? null}
+                            disabled={false}
                         />
-                    )}
-                    <FlightRecorderWidget
-                        dhs={shown.dhs}
-                        obc={shown.obc}
-                        isLoading={connecting}
-                    />
-                </div>
-                <div className={styles.rowConsole}>
-                    {/* Both stay on the page and are disabled during a replay.
-                        `live` and the live host metrics, not `shown`: if the
-                        console did answer a query it would be answering about
-                        the satellite, and it must not describe a past
-                        afternoon in the present tense. Disabled is what keeps
-                        that from arising. */}
-                    <MissionConsoleWidget
-                        live={live}
-                        latest={history[0] ?? null}
-                        disabled={replaying}
-                    />
-                    {/* `live.comms` rather than `shown.comms`, for the same
-                        reason the console gets `live`: the beacon pair marks
-                        which button the *satellite* is already at, and during a
-                        replay both are disabled anyway. */}
-                    <QuickCommandsWidget
-                        comms={live.comms}
-                        disabled={replaying}
-                    />
-                    <RecentAlertsWidget
-                        events={shownEvents}
-                        isLoading={false}
-                    />
-                </div>
-            </main>
+                        <QuickCommandsWidget
+                            comms={live.comms}
+                            profile={live.obc?.profile ?? null}
+                            disabled={false}
+                        />
+                    </div>
+                    {/* The bus as it is: the raw stream, the topic diagram, and
+                        the globe — the one view a visitor recognises, with the
+                        satellite's real track on it and a simulated orbit
+                        labelled as one. */}
+                    <div className={styles.rowBottom}>
+                        <LiveTelemetryStreamWidget
+                            latest={latest}
+                            isLoading={connecting}
+                        />
+                        <MqttBusMonitorWidget live={shown} />
+                        <OrbitGroundTrack
+                            latest={latest}
+                            history={shownHistory}
+                            orbit={orbit}
+                            sunInstant={sunInstant}
+                            isLoading={connecting}
+                        />
+                    </div>
+                    {/* Orbit Info, hidden 2026-12-06. Kept for a possible return:
+                    <OrbitInfoWidget orbit={orbit} /> */}
+                </main>
+            )}
         </div>
     )
 }

@@ -31,29 +31,62 @@ describe('Dashboard', () => {
         source = installFakeSource()
     })
 
-    it('renders all panel titles', () => {
+    it('renders the live layout', () => {
         render(<Dashboard />)
-        expect(screen.getByText(/Subsystem Status/)).toBeInTheDocument()
         expect(screen.getByText('Electrical Power System')).toBeInTheDocument()
-        expect(screen.getByText(/Temperatures/)).toBeInTheDocument()
         expect(screen.getAllByText(/^ADCS$/).length).toBeGreaterThan(1)
         expect(screen.getByText('On-Board Computer')).toBeInTheDocument()
         expect(screen.getAllByText(/^Payload$/).length).toBeGreaterThan(0)
         expect(screen.getByText('Flight Recorder')).toBeInTheDocument()
         expect(screen.getByText(/Telemetry Graphs/)).toBeInTheDocument()
         expect(screen.getAllByText(/Ground Station Link/).length).toBeGreaterThan(0)
-        expect(screen.getByText(/Orbit & Ground Track/)).toBeInTheDocument()
         expect(screen.getByText(/Mission Events/)).toBeInTheDocument()
-        expect(screen.getByText(/Live Telemetry Stream/)).toBeInTheDocument()
-        expect(screen.getByText(/MQTT Bus Monitor/)).toBeInTheDocument()
         expect(screen.getAllByText(/Mission Console/).length).toBeGreaterThan(0)
         expect(screen.getByText(/Quick Commands/)).toBeInTheDocument()
-        expect(screen.getByText(/Recent Alerts/)).toBeInTheDocument()
         expect(screen.getByText('3D Satellite View')).toBeInTheDocument()
-        expect(screen.getByText(/Orbit Info/)).toBeInTheDocument()
+        expect(screen.getByText('Onboard Camera')).toBeInTheDocument()
+        // Folded into other widgets on 2026-12-06: the subsystem lights into the
+        // status bar, the alerts into Mission Events as a filter, each
+        // temperature onto its subsystem's card and into the graphs.
+        for (const gone of [/Subsystem Status/, /Recent Alerts/, /Temperatures/]) {
+            expect(screen.queryByText(gone)).not.toBeInTheDocument()
+        }
+        // Hidden, not deleted.
+        expect(screen.queryByText(/Orbit Info/)).not.toBeInTheDocument()
         // WeatherWidget is hidden, not deleted: it was filler for an empty
         // slot, and the Flight Recorder that took its place is telemetry.
         expect(screen.queryByText(/Weather/)).not.toBeInTheDocument()
+        // The trip's map belongs to the trip layout only.
+        expect(screen.queryByText('Mission Track')).not.toBeInTheDocument()
+    })
+
+    it('shows the raw stream, the bus diagram and the orbit globe as plain widgets', () => {
+        render(<Dashboard />)
+        expect(screen.getByText(/Live Telemetry Stream/)).toBeInTheDocument()
+        expect(screen.getByText(/MQTT Bus Monitor/)).toBeInTheDocument()
+        expect(screen.getByText(/Orbit & Ground Track/)).toBeInTheDocument()
+        // No collapsible wrapper around them.
+        expect(document.querySelector('details')).toBeNull()
+    })
+
+    it('shows the network the satellite is on in the status bar', async () => {
+        render(<Dashboard />)
+        source.emit({
+            ...mockLiveState,
+            host: {
+                ...mockLiveState.host!,
+                network: { mode: 'client', ssid: 'BP_GUEST', clients: null, fallback: false, address: '10.10.0.62' }
+            }
+        })
+        await waitFor(() => expect(screen.getByText('BP_GUEST · 10.10.0.62')).toBeInTheDocument())
+    })
+
+    it('gives the bundled demo recording the trip layout', () => {
+        Object.defineProperty(source, 'kind', { value: 'replay' })
+        render(<Dashboard />)
+        expect(screen.getByText('Mission Track')).toBeInTheDocument()
+        expect(screen.queryByText(/Quick Commands/)).not.toBeInTheDocument()
+        expect(screen.queryByText(/MQTT Bus Monitor/)).not.toBeInTheDocument()
     })
 
     it('draws what the source pushes, with no polling involved', async () => {
@@ -120,9 +153,9 @@ describe('Dashboard', () => {
     //
     // The satellite records only in FLIGHT, so in GROUND the
     // archive holds past trips while the live view runs from the broker and the
-    // charts from the in-memory ring. Replaying one of those trips must not
-    // rearrange the page: the same widgets stay in the same places, the two that
-    // command are disabled, and leaving the replay puts everything back.
+    // charts from the in-memory ring. Replaying one of those trips swaps the
+    // page for the trip layout — the route with its photographs first, nothing
+    // that commands — and leaving the replay puts the live page back.
 
     const START = Date.parse('2026-08-24T07:00:00Z') / 1000
 
@@ -161,32 +194,34 @@ describe('Dashboard', () => {
         await waitFor(() => expect(screen.getByLabelText('Mission time')).toBeInTheDocument())
     }
 
-    it('keeps every widget in place while a mission replays', async () => {
-        // The grid rebuilding itself on entering a replay is a worse thing to do
-        // to somebody watching than any argument about mixing two clocks.
+    it('shows a replayed mission on the trip layout', async () => {
         await startReplay()
         for (const title of [
-            /Subsystem Status/,
-            /MQTT Bus Monitor/,
+            'Mission Track',
+            /Onboard Camera/,
             /Mission Events/,
-            /Recent Alerts/,
-            /Quick Commands/,
-            /Flight Recorder/,
-            /Orbit Info/,
-            /Onboard Camera/
+            /Telemetry Graphs/,
+            'Electrical Power System',
+            '3D Satellite View'
         ]) {
             expect(screen.getAllByText(title).length).toBeGreaterThan(0)
         }
-        expect(screen.getAllByText(/Ground Station Link/).length).toBeGreaterThan(0)
-        expect(screen.getAllByText(/Mission Console/).length).toBeGreaterThan(0)
+        // Nothing that commands, and nothing that describes the satellite now.
+        for (const absent of [/Quick Commands/, /Ground Station Link/, /MQTT Bus Monitor/, 'Flight Recorder']) {
+            expect(screen.queryByText(absent)).not.toBeInTheDocument()
+        }
+        expect(screen.queryByPlaceholderText(/commands are off/)).not.toBeInTheDocument()
     })
 
-    it('disables the console and the quick commands during a replay', async () => {
-        // There is no present to command while a past afternoon is on screen.
+    it('pins the photographs where the track was when each was taken', async () => {
+        source.photos = [
+            { name: 'frame_20260824_070000_0001.jpg', url: '/api/photos/11/frame_20260824_070000_0001.jpg' },
+            // Ten minutes after the last row: no fix vouches for it.
+            { name: 'frame_20260824_071200_0002.jpg', url: '/api/photos/11/frame_20260824_071200_0002.jpg' }
+        ]
         await startReplay()
-        expect(screen.getByPlaceholderText(/commands are off/)).toBeDisabled()
-        expect(screen.getByText('TAKE PHOTO')).toBeDisabled()
-        expect(screen.getByText('SAFE MODE')).toBeDisabled()
+        await waitFor(() => expect(screen.getByText(/1 of 2 photographs placed/)).toBeInTheDocument())
+        expect(screen.getAllByAltText(/^Photograph taken at /)).toHaveLength(1)
     })
 
     it('gives the console and the commands back on leaving the replay', async () => {

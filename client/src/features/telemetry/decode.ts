@@ -16,6 +16,8 @@
 import type {
     AdcsStatus,
     CalibStatus,
+    CommandResult,
+    CommandResultStatus,
     CommsStatus,
     DhsStatus,
     EpsStatus,
@@ -184,6 +186,7 @@ export const decodePayload = (raw: Raw): PayloadStatus => {
     const camera = asRecord(raw.camera)
     const storage = asRecord(raw.storage)
     const missionPhotos = asRecord(raw.mission_photos)
+    const liveVideo = asRecord(raw.live_video)
     return {
         timestamp: num(raw.timestamp) ?? 0,
         sensor: raw.sensor
@@ -208,6 +211,14 @@ export const decodePayload = (raw: Raw): PayloadStatus => {
                   intervalSec: num(missionPhotos.interval_sec),
                   frames: num(missionPhotos.frames),
                   reason: str(missionPhotos.reason)
+              }
+            : null,
+        liveVideo: raw.live_video
+            ? {
+                  permitted: typeof liveVideo.permitted === 'boolean' ? liveVideo.permitted : null,
+                  active: liveVideo.active === true,
+                  viewers: num(liveVideo.viewers),
+                  maxSessionSec: num(liveVideo.max_session_sec)
               }
             : null,
         missionId: num(raw.mission_id),
@@ -355,7 +366,8 @@ export const decodeHost = (raw: Raw): HostStatus => {
                   clients: num(network.clients),
                   // Absent on a satellite older than the fallback access point,
                   // which never raised one: only an explicit true says it did.
-                  fallback: network.fallback === true
+                  fallback: network.fallback === true,
+                  address: str(network.address)
               }
             : null,
         units: Object.fromEntries(Object.entries(units).map(([unit, state]) => [unit, str(state) ?? 'unknown'])),
@@ -424,6 +436,36 @@ export const decodePhotoRefusal = (raw: Raw): PhotoRefusal | null => {
         // word where `reason` is a sentence. Not validated against a list of
         // three — a code this build has not heard of is still the satellite's
         // answer, and dropping it would be worse than printing it.
+        reasonCode: str(raw.reason_code)
+    }
+}
+
+const RESULT_STATUSES: readonly CommandResultStatus[] = ['accepted', 'done', 'refused', 'failed']
+
+/**
+ * `cubesat/command/result`. Null for a payload with no usable status or
+ * message: an answer this page cannot read is not printed as a blank line.
+ * `command` and `service` are kept as strings rather than checked against the
+ * vocabulary — an answer about a command this build does not know is still the
+ * satellite speaking.
+ */
+export const decodeCommandResult = (raw: Raw): CommandResult | null => {
+    const status = str(raw.status)
+    const message = str(raw.message)
+    const command = str(raw.command)
+    if (status == null || message == null || command == null) {
+        return null
+    }
+    if (!(RESULT_STATUSES as readonly string[]).includes(status)) {
+        return null
+    }
+    return {
+        at: num(raw.timestamp) ?? 0,
+        requestId: str(raw.request_id),
+        command,
+        service: str(raw.service) ?? '?',
+        status: status as CommandResultStatus,
+        message,
         reasonCode: str(raw.reason_code)
     }
 }

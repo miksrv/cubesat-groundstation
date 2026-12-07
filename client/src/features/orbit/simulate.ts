@@ -60,8 +60,10 @@ const AOP_DEG = 96.3
 
 const EARTH_ROTATION_DEG_PER_MIN = 360 / (23 * 60 + 56)
 
-/** Where the dashboard pretends the ground station is. Moscow. */
-const GROUND_STATION = { name: 'Moscow', lat: 55.7558, lon: 37.6173 }
+/** Where the dashboard pretends the ground station is: Orenburg, the same
+ *  default the Ground Station Link map draws its link to. A public place, and
+ *  deliberately nobody's home. */
+const GROUND_STATION = { name: 'Orenburg', lat: 51.7727, lon: 55.0988 }
 
 const EPOCH = Date.parse('2026-01-01T00:00:00Z') / 1000
 

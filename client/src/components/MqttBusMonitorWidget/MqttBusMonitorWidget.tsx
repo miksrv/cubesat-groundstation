@@ -193,7 +193,7 @@ const MqttBusMonitorWidget: React.FC<Props> = React.memo(({ live }) => {
         >
             <svg
                 viewBox='0 0 440 196'
-                preserveAspectRatio='none'
+                preserveAspectRatio='xMidYMid meet'
                 className={styles.diagram}
             >
                 {LEFT_NODES.map((node, i) =>

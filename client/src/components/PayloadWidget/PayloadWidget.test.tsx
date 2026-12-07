@@ -80,6 +80,20 @@ describe('PayloadWidget', () => {
         expect(screen.getByText(/card full/)).toBeInTheDocument()
     })
 
+    it('shows the air the SEN0501 measures', () => {
+        render(
+            <PayloadWidget
+                payload={mockPayload}
+                science={{ ...mockScience, temperature: 23.4, humidity: 45.2, pressure: 1013 }}
+                obc={null}
+                isLoading={false}
+            />
+        )
+        expect(screen.getByText('23.4°C')).toBeInTheDocument()
+        expect(screen.getByText('45.2 %')).toBeInTheDocument()
+        expect(screen.getByText('1013.0 hPa')).toBeInTheDocument()
+    })
+
     it('shows skeleton when loading with no data', () => {
         const { container } = render(
             <PayloadWidget

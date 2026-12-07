@@ -1,7 +1,7 @@
 /**
  * The photograph a replayed mission had taken by the playhead.
  *
- * A mission photographs itself every five minutes while it is open, and those
+ * A mission photographs itself every 30 seconds while it is open, and those
  * frames are on the satellite's card under the mission's own directory — so a
  * replay can show them changing as it plays, which is most of what makes a
  * replayed walk look like a walk rather than a chart.
@@ -23,12 +23,17 @@ import { useEffect, useMemo, useState } from 'react'
 import type { CameraShot, PhotoFile } from '../telemetry/types'
 import { captureTimeFromName, getSource } from '../telemetry/useSource'
 
-interface DatedPhoto extends PhotoFile {
-    /** Epoch seconds from the file name, or null when it does not match. */
-    at: number | null
+export interface DatedPhoto extends PhotoFile {
+    /** Epoch seconds of the capture, from the file name (UTC). */
+    at: number
 }
 
-export const useReplayShot = (missionId: number | null, playhead: number): CameraShot | null => {
+/**
+ * A mission's photographs, oldest first, each with its capture time. Fetched
+ * once per mission. Shared by the replayed camera and the photo pins on the
+ * mission's map, so both show the same set.
+ */
+export const useMissionPhotos = (missionId: number | null): DatedPhoto[] => {
     const [photos, setPhotos] = useState<DatedPhoto[]>([])
 
     useEffect(() => {
@@ -47,10 +52,14 @@ export const useReplayShot = (missionId: number | null, playhead: number): Camer
                 // A frame whose name carries no time cannot be placed on the
                 // timeline at all, so it is dropped rather than shown at the
                 // wrong instant.
-                const dated = listed
-                    .map((photo) => ({ ...photo, at: captureTimeFromName(photo.name) }))
-                    .filter((photo) => photo.at != null)
-                dated.sort((left, right) => (left.at as number) - (right.at as number))
+                const dated: DatedPhoto[] = []
+                for (const photo of listed) {
+                    const at = captureTimeFromName(photo.name)
+                    if (at != null) {
+                        dated.push({ ...photo, at })
+                    }
+                }
+                dated.sort((left, right) => left.at - right.at)
                 setPhotos(dated)
             })
             .catch(() => {
@@ -65,10 +74,15 @@ export const useReplayShot = (missionId: number | null, playhead: number): Camer
         }
     }, [missionId])
 
-    return useMemo(() => {
+    return photos
+}
+
+/** The frame on screen at the playhead: the last one already taken. */
+export const useReplayShot = (photos: DatedPhoto[], missionId: number | null, playhead: number): CameraShot | null =>
+    useMemo(() => {
         let shown: DatedPhoto | null = null
         for (const photo of photos) {
-            if ((photo.at as number) > playhead) {
+            if (photo.at > playhead) {
                 break
             }
             shown = photo
@@ -87,4 +101,3 @@ export const useReplayShot = (missionId: number | null, playhead: number): Camer
             sizeBytes: null
         }
     }, [photos, playhead, missionId])
-}

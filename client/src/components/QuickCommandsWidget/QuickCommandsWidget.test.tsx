@@ -54,7 +54,7 @@ describe('QuickCommandsWidget', () => {
         // name a new build should be teaching. The flag rations the scheduled
         // beacon and nothing else: commands are answered either way.
         render(<QuickCommandsWidget />)
-        screen.getByText('BEACON OFF').click()
+        screen.getByRole('button', { name: 'BEACON OFF' }).click()
         await waitFor(() =>
             expect(source.sent).toStrictEqual([{ command: 'set_comms_config', params: { beacon_enabled: false } }])
         )
@@ -65,8 +65,8 @@ describe('QuickCommandsWidget', () => {
         // so without this the panel offers two buttons and no clue which one
         // would change anything.
         render(<QuickCommandsWidget comms={{ ...mockComms, beaconEnabled: false }} />)
-        expect(screen.getByText('BEACON OFF')).toHaveAttribute('aria-pressed', 'true')
-        expect(screen.getByText('BEACON ON')).toHaveAttribute('aria-pressed', 'false')
+        expect(screen.getByRole('button', { name: 'BEACON OFF' })).toHaveAttribute('aria-pressed', 'true')
+        expect(screen.getByRole('button', { name: 'BEACON ON' })).toHaveAttribute('aria-pressed', 'false')
     })
 
     it('marks neither before COMMS has said anything', () => {
@@ -74,8 +74,8 @@ describe('QuickCommandsWidget', () => {
         // nothing about the beacon, and guessing at the profile's default would
         // be a claim the satellite never made.
         render(<QuickCommandsWidget />)
-        expect(screen.getByText('BEACON OFF')).not.toHaveAttribute('aria-pressed')
-        expect(screen.getByText('BEACON ON')).not.toHaveAttribute('aria-pressed')
+        expect(screen.getByRole('button', { name: 'BEACON OFF' })).not.toHaveAttribute('aria-pressed')
+        expect(screen.getByRole('button', { name: 'BEACON ON' })).not.toHaveAttribute('aria-pressed')
     })
 
     it('sends set_profile with the profile as a parameter', async () => {
@@ -120,6 +120,23 @@ describe('QuickCommandsWidget', () => {
         } finally {
             jest.useRealTimers()
         }
+    })
+
+    it('marks the profile the satellite is in, and neither before OBC has said', () => {
+        const { rerender } = render(<QuickCommandsWidget />)
+        expect(screen.getByText('GROUND')).not.toHaveAttribute('aria-pressed')
+        rerender(<QuickCommandsWidget profile='GROUND' />)
+        expect(screen.getByText('GROUND')).toHaveAttribute('aria-pressed', 'true')
+        expect(screen.getByText('FLIGHT')).toHaveAttribute('aria-pressed', 'false')
+    })
+
+    it('labels each pair, and leaves no row with an empty slot', () => {
+        render(<QuickCommandsWidget />)
+        for (const label of ['Data', 'Beacon', 'State', 'Profile', 'Host']) {
+            expect(screen.getByRole('group', { name: label })).toBeInTheDocument()
+        }
+        // The one button without a partner spans the row.
+        expect(screen.getByText('REBOOT').className).toMatch(/wide/)
     })
 
     it('shows the vocabulary disabled when the source cannot be commanded', () => {
