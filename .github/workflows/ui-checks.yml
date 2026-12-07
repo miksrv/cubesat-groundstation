@@ -1,11 +1,18 @@
 name: UI Checks
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'client/**/*'
+      - '.github/workflows/ui-checks.yml'
   pull_request:
     branches:
       - main
     paths:
       - 'client/**/*'
+      - '.github/workflows/ui-checks.yml'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -13,12 +20,15 @@ concurrency:
 
 jobs:
   ui-checks:
-    if: github.event.pull_request.draft == false
+    if: github.event_name == 'push' || github.event.pull_request.draft == false
     name: Build & Tests
     runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@v4
+
+      - name: Enable corepack
+        run: corepack enable
 
       - name: Install Node.js
         uses: actions/setup-node@v4
@@ -30,6 +40,13 @@ jobs:
       - name: Install dependencies
         working-directory: client
         run: yarn install --immutable
+
+      - name: Type check
+        # The bundler strips types without checking them, and ts-jest checks
+        # only what the tests import — so a type error in an untested module
+        # passed every other step.
+        run: yarn typecheck
+        working-directory: client
 
       - name: Linter
         run: yarn eslint:check
@@ -56,7 +73,5 @@ jobs:
         # Built as well as the live one on purpose: the data source is swapped by
         # a bundler alias, so a break in the module that is not aliased in is
         # invisible from the other build.
-        env:
-          PUBLIC_SOURCE: replay
-        run: yarn build
+        run: yarn build:demo
         working-directory: client
