@@ -5,15 +5,19 @@ import { pluginSass } from '@rsbuild/plugin-sass'
 /**
  * Which data source this bundle talks to is decided here, at build time.
  *
- *   PUBLIC_SOURCE=live     the satellite (the default, and what runs on the Pi)
- *   PUBLIC_SOURCE=replay   the bundled recording — the public demo, which has no
- *                          backend of any kind
+ *   PUBLIC_SOURCE=live        the satellite (the default, and what runs on the Pi)
+ *   PUBLIC_SOURCE=radio       the field dashboard, served by the receiver in
+ *                             `../receiver`, which reads a Meshtastic node
+ *   PUBLIC_SOURCE=simulation  a simulated satellite in orbit — the public demo,
+ *                             which has no backend of any kind
+ *   PUBLIC_SOURCE=replay      the bundled recording, for working on the trip
+ *                             layout with no satellite around
  *
  * Inlined as a literal rather than read at runtime, so the branch that is not
  * taken is dead code and rspack drops it: the static build carries no MQTT
- * client, and the satellite's build carries no recording.
+ * client, and the satellite's build carries no simulation.
  */
-const SOURCE = process.env.PUBLIC_SOURCE === 'replay' ? 'replay' : 'live'
+const SOURCE = ['radio', 'simulation', 'replay'].find((source) => source === process.env.PUBLIC_SOURCE) ?? 'live'
 
 /**
  * Where `yarn dev` sends `/api`: the satellite's dashboard service. It listens
@@ -27,6 +31,7 @@ const DASHBOARD_URL = process.env.DASHBOARD_URL || `http://localhost:${process.e
 export default defineConfig({
     plugins: [pluginReact(), pluginSass()],
     html: {
+        template: './src/index.html',
         title: 'CubeSat Ground Station'
     },
     server: {
@@ -57,7 +62,11 @@ export default defineConfig({
         // (cubesat.miksoft.pro), so asset URLs stay absolute from `/` — the
         // default, spelled out because a sub-path deploy would need it changed.
         assetPrefix: '/',
+        // The field dashboard goes where its receiver serves it from, so it
+        // cannot be mistaken for the satellite's build in `dist`.
+        distPath: { root: SOURCE === 'radio' ? '../receiver/web' : 'dist' },
+        cleanDistPath: true,
         // Apache's SPA fallback, for the static demo host only. See the file.
-        copy: SOURCE === 'replay' ? [{ from: 'deploy/demo/.htaccess', to: '' }] : []
+        copy: SOURCE === 'simulation' ? [{ from: 'deploy/demo/.htaccess', to: '' }] : []
     }
 })

@@ -1,8 +1,9 @@
+import { act, render, screen, waitFor } from '@testing-library/react'
+
 import { subscribeNotices } from '../../features/console/notices'
 import { mockComms } from '../../test-fixtures'
 import type { FakeSource } from '../../test-source'
 import { installFakeSource } from '../../test-source'
-import { act, render, screen, waitFor } from '../../test-utils'
 
 import QuickCommandsWidget from './QuickCommandsWidget'
 
@@ -31,7 +32,7 @@ describe('QuickCommandsWidget', () => {
         // narrating its own button.
         render(<QuickCommandsWidget />)
         screen.getByText('TAKE PHOTO').click()
-        await waitFor(() => expect(source.sent).toEqual([{ command: 'take_photo' }]))
+        await waitFor(() => expect(source.sent).toStrictEqual([{ command: 'take_photo' }]))
         expect(screen.queryByText(/published to cubesat\/command/)).not.toBeInTheDocument()
     })
 
@@ -81,7 +82,9 @@ describe('QuickCommandsWidget', () => {
     it('sends set_profile with the profile as a parameter', async () => {
         render(<QuickCommandsWidget />)
         screen.getByText('FLIGHT').click()
-        await waitFor(() => expect(source.sent).toEqual([{ command: 'set_profile', params: { profile: 'FLIGHT' } }]))
+        await waitFor(() =>
+            expect(source.sent).toStrictEqual([{ command: 'set_profile', params: { profile: 'FLIGHT' } }])
+        )
     })
 
     it('offers GROUND and FLIGHT, and leaves MAINTENANCE to the console and the CLI', () => {
@@ -103,7 +106,7 @@ describe('QuickCommandsWidget', () => {
         screen.getByText('REBOOT').click()
         expect(await screen.findByText('CONFIRM REBOOT?')).toBeInTheDocument()
         expect(screen.getByRole('alert')).toHaveTextContent(/comes back in GROUND/)
-        expect(source.sent).toEqual([])
+        expect(source.sent).toStrictEqual([])
         screen.getByText('CONFIRM REBOOT?').click()
         await waitFor(() => expect(source.sent).toStrictEqual([{ command: 'reboot' }]))
     })
@@ -116,7 +119,7 @@ describe('QuickCommandsWidget', () => {
             expect(screen.getByText('CONFIRM REBOOT?')).toBeInTheDocument()
             act(() => jest.advanceTimersByTime(5000))
             expect(screen.getByText('REBOOT')).toBeInTheDocument()
-            expect(source.sent).toEqual([])
+            expect(source.sent).toStrictEqual([])
         } finally {
             jest.useRealTimers()
         }
@@ -149,6 +152,6 @@ describe('QuickCommandsWidget', () => {
         expect(screen.getByText('FLIGHT')).toBeDisabled()
         expect(screen.getByText('REBOOT')).toBeDisabled()
         takePhoto.click()
-        expect(source.sent).toEqual([])
+        expect(source.sent).toStrictEqual([])
     })
 })

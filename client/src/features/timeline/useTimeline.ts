@@ -12,8 +12,7 @@
  *
  * Loading goes through the one data-source interface, so the timeline works
  * against the satellite's archive and against the recording bundled with the
- * static demo build alike — which is what makes it a feature of the demo
- * rather than something only reachable on the satellite.
+ * `replay` build alike.
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -56,7 +55,7 @@ const TICK_MS = 250
  *  for at least a moment. */
 const SPEEDS = [1, 2, 4, 8, 16]
 
-export type TimelinePhase = 'idle' | 'picking' | 'loading' | 'ready' | 'error'
+type TimelinePhase = 'idle' | 'picking' | 'loading' | 'ready' | 'error'
 
 export interface Timeline {
     phase: TimelinePhase

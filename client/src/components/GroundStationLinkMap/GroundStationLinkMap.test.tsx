@@ -1,9 +1,11 @@
+import { act, fireEvent, render, screen } from '@testing-library/react'
+
 import { __mockMap } from '../../__mocks__/react-leaflet'
 import { simulateOrbit } from '../../features/orbit/simulate'
+import { distanceLabel } from '../../features/timeline/labels'
 import { mockAdcs, mockComms, mockHost } from '../../test-fixtures'
-import { act, fireEvent, render, screen } from '../../test-utils'
 
-import GroundStationLinkMap, { distanceMetres, formatDistance, zoomForSpeed } from './GroundStationLinkMap'
+import GroundStationLinkMap, { distanceMetres, zoomForSpeed } from './GroundStationLinkMap'
 
 import '@testing-library/jest-dom'
 
@@ -302,7 +304,7 @@ describe('GroundStationLinkMap zoom', () => {
             />
         )
         expect(__mockMap.zoom).toBe(3)
-        expect(__mockMap.views).toEqual([])
+        expect(__mockMap.views).toStrictEqual([])
     })
 })
 
@@ -358,8 +360,8 @@ describe('GroundStationLinkMap, whose ground station', () => {
 
     it('measures and spells distances', () => {
         expect(distanceMetres(0, 0, 0, 1)).toBeCloseTo(111_195, -1)
-        expect(formatDistance(842)).toBe('842 m')
-        expect(formatDistance(2_345)).toBe('2.3 km')
-        expect(formatDistance(1_234_567)).toBe('1235 km')
+        expect(distanceLabel(842)).toBe('842 m')
+        expect(distanceLabel(2_345)).toBe('2.3 km')
+        expect(distanceLabel(1_234_567)).toBe('1235 km')
     })
 })

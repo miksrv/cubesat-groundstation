@@ -1,8 +1,8 @@
 /**
  * One recorded telemetry row, rendered as the live state it once was.
  *
- * Two replays need this mapping — the bundled recording that is the public
- * demo, and the mission timeline replaying a row out of the archive — and the
+ * Two replays need this mapping — the bundled recording of the
+ * `replay` build, and the mission timeline replaying a row out of the archive — and the
  * widgets must not be able to tell either from the satellite. So the mapping
  * exists once, here, and both callers use it: a second copy would drift on the
  * first edit, and the drift would show up as a widget that renders live but
@@ -13,6 +13,8 @@
  * the recorder does not keep would put numbers on screen the satellite never
  * measured.
  */
+
+import { epochOf } from '../timeline/playback'
 
 import type { AdcsStatus, LiveState, MissionSummary, TelemetryRecord } from './types'
 import { EMPTY_LIVE_STATE } from './types'
@@ -30,7 +32,7 @@ export const liveStateFromRow = (
     mission: MissionSummary,
     progress: ReplayProgress
 ): LiveState => {
-    const at = Date.parse(row.timestamp) / 1000 || 0
+    const at = epochOf(row.timestamp)
     return {
         ...EMPTY_LIVE_STATE,
         // Only what the row recorded. A row with no `obc_state` gives no OBC

@@ -1,5 +1,6 @@
+import { render, screen } from '@testing-library/react'
+
 import { mockPayload, mockScience } from '../../test-fixtures'
-import { render, screen } from '../../test-utils'
 
 import PayloadWidget from './PayloadWidget'
 

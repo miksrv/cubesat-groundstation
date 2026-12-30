@@ -1,6 +1,7 @@
+import { render, screen } from '@testing-library/react'
+
 import type { OrbitState } from '../../features/orbit/simulate'
 import { mockTelemetryRecord } from '../../test-fixtures'
-import { render, screen } from '../../test-utils'
 
 import OrbitGroundTrack from './OrbitGroundTrack'
 

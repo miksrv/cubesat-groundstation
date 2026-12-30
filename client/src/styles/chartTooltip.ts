@@ -10,7 +10,7 @@ import type { TooltipComponentOption } from 'echarts'
  * @param date - Date object or timestamp
  * @param format - 'full' | 'time' | 'date'
  */
-export const formatTooltipDate = (date: Date | number, format: 'full' | 'time' | 'date' = 'full'): string => {
+const formatTooltipDate = (date: Date | number, format: 'full' | 'time' | 'date' = 'full'): string => {
     const d = date instanceof Date ? date : new Date(date)
 
     const pad = (n: number) => n.toString().padStart(2, '0')
@@ -202,8 +202,5 @@ export const valueFormatters = {
     percent: (v: number | null) => (v != null ? `${v.toFixed(1)}%` : '—'),
     temperature: (v: number | null) => (v != null ? `${v.toFixed(1)}°C` : '—'),
     voltage: (v: number | null) => (v != null ? `${v.toFixed(2)}V` : '—'),
-    pressure: (v: number | null) => (v != null ? `${v.toFixed(1)} hPa` : '—'),
-    degrees: (v: number | null) => (v != null ? `${v.toFixed(1)}°` : '—'),
-    battery: (v: number | null) => (v != null ? `${v.toFixed(1)} %` : '—'),
-    generic: (v: number | null) => (v != null ? v.toFixed(2) : '—')
+    battery: (v: number | null) => (v != null ? `${v.toFixed(1)} %` : '—')
 }

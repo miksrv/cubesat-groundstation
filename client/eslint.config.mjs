@@ -66,13 +66,7 @@ export default defineConfig([
             // Jest
             '**/jest.config.ts',
             '**/jest.setup.ts',
-            '**/simple-react-ui-kit.js',
-
-            // Standalone utility scripts not included in tsconfig
-            'update.ts',
-
-            // Cypress E2E tests (not in tsconfig.json)
-            'cypress/**/*'
+            '**/simple-react-ui-kit.js'
         ],
     },
 
@@ -105,7 +99,7 @@ export default defineConfig([
             // ✅ Require === and !== except when comparing to null
             eqeqeq: ['error', 'always', { null: 'never' }],
             // ✅ Error when the same module is imported multiple times
-            'no-duplicate-imports': 'warn',
+            'no-duplicate-imports': ['warn', { allowSeparateTypeImports: true }],
             // ✅ Enforce using logical assignment operators (&&=, ||=, ??=)
             'logical-assignment-operators': 'error',
             // ✅ Disallow return in else after if with return
@@ -119,8 +113,7 @@ export default defineConfig([
                 'error',
                 { commentPattern: '.*intentional fallthrough.*' },
             ],
-            // ✅ Warn if double quotes are used instead of single quotes
-            quotes: ['warn', 'single'],
+            // ❌ Quotes are Prettier's: this rule fights it over an apostrophe
             // ❌ Warn if trailing commas are used (Prettier Config)
             // -> 'comma-dangle': ['warn', 'never'],
             // ❌ Prefer single quotes in JSX (Prettier Config)
@@ -259,7 +252,7 @@ export default defineConfig([
             // ✅ Check for keys in maps
             'react/jsx-key': 'error',
             // ✅ Limit max JSX nesting
-            'react/jsx-max-depth': ['warn', { max: 4 }],
+            'react/jsx-max-depth': ['warn', { max: 5 }],
             // ✅ Ensure readability of JSX elements with multiple props
             'react/jsx-max-props-per-line': [
                 'warn',

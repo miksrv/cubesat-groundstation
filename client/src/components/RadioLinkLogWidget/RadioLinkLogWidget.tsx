@@ -52,6 +52,7 @@ const number = (value: number | null, digits: number, unit = ''): string =>
  */
 const KIND_HINT: Record<string, string> = {
     ack: 'answer to a command — sent whether or not the scheduled beacon is on',
+    command: 'sent from this field dashboard',
     beacon: 'scheduled telemetry, on the beacon interval for this state',
     down: 'going-down notice, sent as COMMS shuts off'
 }

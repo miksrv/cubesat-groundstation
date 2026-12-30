@@ -1,5 +1,6 @@
+import { fireEvent, render, screen } from '@testing-library/react'
+
 import type { ObservedEvent } from '../../features/events/observed'
-import { fireEvent, render, screen } from '../../test-utils'
 
 import MissionEventsWidget from './MissionEventsWidget'
 

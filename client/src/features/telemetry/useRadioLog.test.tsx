@@ -28,7 +28,7 @@ describe('useRadioLog', () => {
         const { result } = renderHook(() => useRadioLog())
         act(() => fake.emitRadio(event(1000, 'a')))
         act(() => fake.emitRadio(event(1030, 'b')))
-        expect(result.current.map((e) => e.text)).toEqual(['b', 'a'])
+        expect(result.current.map((e) => e.text)).toStrictEqual(['b', 'a'])
     })
 
     it('starts again when the stream rewinds, as a replay does on its next lap', () => {
@@ -39,7 +39,7 @@ describe('useRadioLog', () => {
         act(() => fake.emitRadio(event(1000, 'a')))
         act(() => fake.emitRadio(event(2800, 'z')))
         act(() => fake.emitRadio(event(1000, 'a')))
-        expect(result.current.map((e) => e.text)).toEqual(['a'])
+        expect(result.current.map((e) => e.text)).toStrictEqual(['a'])
     })
 
     it('tolerates a little disorder without clearing', () => {

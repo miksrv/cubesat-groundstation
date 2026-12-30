@@ -47,7 +47,7 @@ export const distanceLabel = (metres: number | null): string | null => {
     if (metres == null) {
         return null
     }
-    return metres >= 1000 ? `${(metres / 1000).toFixed(1)} km` : `${metres.toFixed(0)} m`
+    return metres < 1000 ? `${metres.toFixed(0)} m` : `${(metres / 1000).toFixed(metres < 100_000 ? 1 : 0)} km`
 }
 
 /** `end_reason` as the recorder wrote it, spaced for reading. `interrupted`

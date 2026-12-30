@@ -5,7 +5,7 @@ model built on real hardware, running independent Python services on a Raspberry
 
 This repository is **one React interface over several data sources**. The same page draws the same
 satellite whether the numbers arrive from the satellite's own broker, from a mission replayed out of
-its archive, or from a recording bundled with a static build that has no backend at all.
+its archive, or from a simulated satellite inside a static build that has no backend at all.
 
 ![CubeSat Ground Station](docs/cover.jpg)
 
@@ -37,10 +37,12 @@ cases are and why the boundary between the two repositories falls where it does.
 | 1 | Live dashboard in `GROUND` | the satellite | its MQTT bus and SQLite |
 | 2 | Mission archive: load a mission, play its timeline | the satellite | its SQLite |
 | 3 | Public demo, always reachable | ordinary static hosting | itself — no backend at all |
-| 4 | Ground receiver: a Heltec V4 on USB *(later)* | a laptop | a serial link and its own SQLite |
+| 4 | Field dashboard: listen to the satellite on a trip and command it | a field computer with a Meshtastic node on USB | the radio, through [`receiver/`](receiver/README.md) and its own SQLite |
 
-They differ only in where the numbers come from. **The UI must not be able to tell which** — that is
-the whole architecture, and everything below follows from it.
+They differ in where the numbers come from, and **no widget may know which it is**: that is the whole
+architecture, and everything below follows from it. The field dashboard is a page of its own over the
+same widgets, because the radio carries far less: no camera, no live orientation, and air and
+computer readings only when they are asked for.
 
 ## How the source is chosen
 
@@ -48,17 +50,18 @@ By the bundler, at build time:
 
 ```bash
 yarn build                         # PUBLIC_SOURCE defaults to live — the satellite
-yarn build:demo                    # PUBLIC_SOURCE=replay: the public demo, a recorded mission, no backend
+yarn build:demo                    # PUBLIC_SOURCE=simulation: the public demo, a simulated satellite, no backend
+yarn build:radio                   # PUBLIC_SOURCE=radio: the field dashboard, built into ../receiver/web
 ```
 
-`#active-source` is an alias resolved in `rsbuild.config.ts` to either `active.live.ts` or
-`active.replay.ts`. The module that is not chosen is never imported and never bundled, so the static
-demo carries no MQTT client and the satellite's build carries no recording. A runtime `if (demo)`
+`#active-source` is an alias resolved in `rsbuild.config.ts` to `active.live.ts`,
+`active.simulation.ts`, `active.radio.ts` or `active.replay.ts`. The module that is not chosen is never imported and never bundled, so the static
+demo carries no MQTT client and the satellite's build carries no simulation. A runtime `if (demo)`
 would ship both — and, worse, would let a widget depend on which one is running.
 
 | Variable | Default | What it does |
 |---|---|---|
-| `PUBLIC_SOURCE` | `live` | `live` or `replay` |
+| `PUBLIC_SOURCE` | `live` | `live`, `simulation` (the public demo), `radio` (the field dashboard) or `replay` (the bundled recording, for working on the trip layout) |
 | `PUBLIC_BROKER_URL` | `ws://<this host>:9001` | mosquitto's WebSocket listener |
 | `PUBLIC_API_BASE` | `/api` | the dashboard service's read-only REST |
 | `DASHBOARD_URL` | `http://localhost:${DASHBOARD_PORT:-80}` | `yarn dev` only: where `/api` is proxied — the satellite's dashboard service, e.g. `http://cubesat.local` |
@@ -116,10 +119,10 @@ that is always empty is a promise that something will fill it:
   only. The time remaining is the satellite's own estimate and is not recomputed here.
 - **Four per-subsystem temperatures.** There are three thermometers and none is on a subsystem
   board: the SoC die, the BNO055 die, and the air.
-- **RSSI, SNR, latency, packet loss, bitrate.** The radio is a Heltec running stock Meshtastic,
-  which handles framing, retries and encryption itself and reports none of it back over the serial
-  link. What COMMS publishes is whether the node answered, whether it may transmit, whether it is
-  still listening, and when an uplink last landed.
+- **Latency, packet loss, bitrate.** The radio is a Heltec running stock Meshtastic, which handles
+  framing, retries and encryption itself and reports none of it back over the serial link. Signal
+  strength exists only per received message (RSSI, SNR and hops), so the Radio Link Log shows it
+  there, and the field dashboard for the last message it heard.
 
 Two more things are computed here rather than fetched, and are labelled as such wherever they
 appear:
@@ -144,18 +147,27 @@ client/
 │   │   │   ├── decode.ts           # wire (snake_case, nulls) -> domain, once
 │   │   │   ├── source.ts           # the interface every source implements
 │   │   │   ├── useSource.ts        # the hooks; attitude goes into a ref
-│   │   │   ├── recordings/         # the bundled mission the demo replays
+│   │   │   ├── recordings/         # the bundled mission for PUBLIC_SOURCE=replay
 │   │   │   └── sources/
 │   │   │       ├── live.ts         # MQTT over WebSockets + REST for the archive
-│   │   │       ├── replay.ts       # a recording, no backend of any kind
-│   │   │       ├── active.live.ts  # the two halves of the build-time swap
+│   │   │       ├── simulation.ts   # a simulated satellite in orbit: the public demo
+│   │   │       ├── radio.ts        # the receiver on this computer: the field dashboard
+│   │       ├── replay.ts       # a recording, no backend of any kind
+│   │   │       ├── active.live.ts  # the build-time swap: exactly one is bundled
+│   │   │       ├── active.simulation.ts
+│   │       ├── active.radio.ts
 │   │   │       └── active.replay.ts
 │   │   ├── orbit/                  # the simulation, said out loud
 │   │   ├── events/                 # the log built from observed transitions
-│   │   └── weather/                # the one thing here that is not the satellite
+│   │   ├── timeline/               # playing a recorded mission
+│   │   ├── location/               # where the viewer is, if they share it
+│   │   └── console/                # notices printed in the Mission Console
+│   ├── contract/                   # the satellite's contract.json and the test against it
 │   ├── components/                 # widgets: plain props, no idea where data came from
 │   └── utils/subsystemStatus.ts    # health, derived from what is actually published
-└── scripts/                        # the placeholder recording generator
+└── scripts/                        # contract refresh, the placeholder recording generator
+
+receiver/                           # Python: Meshtastic node -> SQLite -> the field dashboard
 ```
 
 ## Quick start
@@ -170,7 +182,9 @@ With no satellite on the network the live source simply finds no broker: the pag
 panels say what they do not know, and nothing hangs. To see it full of data without a satellite:
 
 ```bash
-PUBLIC_SOURCE=replay yarn dev
+yarn demo                             # a simulated satellite on the live page
+PUBLIC_SOURCE=replay yarn dev         # the bundled recording on the trip page
+(cd ../receiver && cubesat-receiver --simulate)   # the field dashboard with a pretend satellite
 ```
 
 Against a real satellite on the LAN:
@@ -196,11 +210,12 @@ is the cheapest possible proof that the abstraction holds.
 ## Deployment
 
 **The public demo** lives at **https://cubesat.miksoft.pro/**. It is built with `yarn build:demo`
-(`PUBLIC_SOURCE=replay`) and mirrored over FTPS to that domain's document root on Apache shared
+(`PUBLIC_SOURCE=simulation`) and mirrored over FTPS to that domain's document root on Apache shared
 hosting by `.github/workflows/deploy.yml` on every push to `main` that touches `client/` (secrets `FTP_HOSTNAME`, `FTP_USERNAME`,
-`FTP_PASSWORD`). The bundle replays a recording compiled into it: it carries no MQTT client, opens
-no connection and makes no request to any satellite — the console answers the queries from the
-recording and refuses commands with "this is a recording". Assets are referenced from `/`, so it
+`FTP_PASSWORD`). The page is the live dashboard over a simulated satellite: it flies
+the simulated orbit, photographs the ground below it and answers commands, and a line at the top says
+it is a simulation. There is no archive and nothing to play back. The bundle carries no MQTT client,
+opens no connection and makes no request to any satellite. Assets are referenced from `/`, so it
 must be served from a domain root. It works with no rewrite rules, which holds while there is no
 `react-router`; `client/deploy/demo/.htaccess` (copied into the demo build only) still adds the SPA
 fallback and cache headers. Third-party requests it does make: Esri map tiles, Google Fonts, and
@@ -215,6 +230,10 @@ rsyncs it into the directory `cubesat-dashboard` serves (`CUBESAT_DASHBOARD_ROOT
 a Pi 4 costs minutes and a `node_modules` tree on the SD card to produce a few megabytes of static
 files, so the artefact travels rather than the source.
 
+**The field dashboard** is a second asset of the same release, `cubesat-receiver.tar.gz`: the Python
+receiver with the built page inside, so the field computer needs Python and no Node. See
+[`receiver/README.md`](receiver/README.md).
+
 ## What used to be here
 
 A PHP/CodeIgniter 4 backend and a MySQL database. The satellite POSTed telemetry to it every 30
@@ -223,12 +242,12 @@ seconds and this React client read it back.
 That leg is gone, in both repositories. No cloud service was ever deployed and none is planned:
 `downlink.api` and the `CloudApi` code have been removed from the satellite too. The consequence is
 worth stating plainly — **telemetry now lives only on the satellite's card**, and the mission export
-endpoint is what gets a copy off it. That same export is what the public demo replays.
+endpoint is what gets a copy off it.
 
-⚠️ The recording currently bundled with the demo is a **placeholder**, generated by
+⚠️ The recording bundled with the `replay` build is a **placeholder**, generated by
 `client/scripts/make-placeholder-recording.mjs`. It reproduces the awkward parts of real telemetry
 on purpose — a withheld heading, a null UV index, a fix that drops and leaves the coordinates stale
-— but nothing has run on the Raspberry Pi yet, so there is no real export to bundle. Replace it with
+— but no walk has been recorded in `FLIGHT` yet, so there is no real export to bundle. Replace it with
 the first one.
 
 ## License

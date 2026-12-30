@@ -4,8 +4,8 @@
 #
 # The FTP target is ordinary shared hosting (Apache: deploy/demo/.htaccess
 # carries the SPA fallback), which is exactly the case that has
-# no backend at all — so the build is PUBLIC_SOURCE=replay: a recorded mission
-# bundled with the page and replayed in a loop. The bundler swaps the data
+# no backend at all — so the build is PUBLIC_SOURCE=simulation: a simulated
+# satellite in orbit, computed in the page. The bundler swaps the data
 # source at build time (see client/rsbuild.config.ts), so this artefact carries
 # no MQTT client and reaches nothing.
 #
@@ -44,13 +44,13 @@ jobs:
     timeout-minutes: 20
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Enable corepack
         run: corepack enable
 
       - name: Install Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: 'yarn'
@@ -61,16 +61,13 @@ jobs:
         run: yarn install --immutable
 
       - name: Build UI
-        # replay: this host has no backend, and the demo is meant to show a real
-        # recorded mission rather than a generator's idea of one.
-        run: |
-          export dateNow=$(date +"%Y-%m-%dT%H:%M")
-          echo "export const update = '$dateNow'" > update.ts
-          yarn build:demo
+        # simulation: this host has no backend, so the page flies a satellite of
+        # its own.
+        run: yarn build:demo
         working-directory: client
 
       - name: Check the demo reaches nothing
-        # The replay bundle must carry no MQTT client and no satellite address.
+        # The demo bundle must carry no MQTT client and no satellite address.
         run: |
           if grep -rlE "mqtt\.connect|:9001|cubesat\.local" dist; then
             echo "the demo build references the satellite" >&2

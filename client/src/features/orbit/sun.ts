@@ -17,8 +17,7 @@
  * hour. Nothing said so, because nothing said the shading meant anything.
  *
  * Which instant to draw is the caller's business, not this module's — see
- * `useSunInstant`. Live and the `yarn demo` replay draw the present; a mission
- * replayed off the timeline draws the afternoon it actually happened on.
+ * `useSunInstant`. The page draws the present.
  *
  * The formulae are the Astronomical Almanac's low-precision solar position
  * ("Approximate Solar Coordinates"), good to about 0.01° in declination over

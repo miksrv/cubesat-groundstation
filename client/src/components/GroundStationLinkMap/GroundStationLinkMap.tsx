@@ -1,11 +1,21 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { CircleMarker, MapContainer, Marker, Polyline, TileLayer, Tooltip, useMap } from 'react-leaflet'
+import {
+    AttributionControl,
+    CircleMarker,
+    MapContainer,
+    Marker,
+    Polyline,
+    TileLayer,
+    Tooltip,
+    useMap
+} from 'react-leaflet'
 import L from 'leaflet'
 import { Container, Skeleton } from 'simple-react-ui-kit'
 
 import type { OperatorLocation } from '../../features/location/useOperatorLocation'
 import type { OrbitState } from '../../features/orbit/simulate'
 import type { AdcsStatus, CommsStatus, HostNetwork, HostStatus } from '../../features/telemetry/types'
+import { distanceLabel } from '../../features/timeline/labels'
 import StatRow from '../common/StatRow/StatRow'
 
 import 'leaflet/dist/leaflet.css'
@@ -31,7 +41,7 @@ interface Props {
 
 /** The default ground station: the demo's, and the live page's until the
  *  browser says where its user is. Deliberately a public place. */
-export const DEFAULT_GROUND_STATION = { name: 'ORENBURG, RUSSIA', lat: 51.7727, lon: 55.0988 }
+const DEFAULT_GROUND_STATION = { name: 'ORENBURG, RUSSIA', lat: 51.7727, lon: 55.0988 }
 
 /** Why the link is drawn to the default rather than to the person. */
 const FALLBACK_REASON: Partial<Record<OperatorLocation['status'], string>> = {
@@ -50,9 +60,6 @@ export const distanceMetres = (lat1: number, lon1: number, lat2: number, lon2: n
     return 2 * r * Math.asin(Math.min(1, Math.sqrt(a)))
 }
 
-export const formatDistance = (metres: number): string =>
-    metres < 1000 ? `${Math.round(metres)} m` : `${(metres / 1000).toFixed(metres < 10_000 ? 1 : 0)} km`
-
 // Custom satellite icon
 const satelliteIcon = L.divIcon({
     className: styles.satelliteIcon,
@@ -70,7 +77,7 @@ const satelliteIcon = L.divIcon({
  * wider still, and anything faster than a car at a regional scale. Speeds are
  * the receiver's, in m/s.
  */
-export const ZOOM_BANDS: ReadonlyArray<{ below: number; zoom: number }> = [
+const ZOOM_BANDS: ReadonlyArray<{ below: number; zoom: number }> = [
     { below: 0.5, zoom: 17 }, // standing: GNSS noise alone is a few tenths of a m/s
     { below: 2.5, zoom: 16 }, // walking
     { below: 8, zoom: 15 }, // running, cycling
@@ -258,7 +265,7 @@ const GroundStationLinkMap: React.FC<Props> = React.memo(({ adcs, comms, host, i
     const station =
         located && operator.lat != null && operator.lon != null
             ? {
-                  name: operator.accuracy != null ? `YOU (±${formatDistance(operator.accuracy)})` : 'YOU',
+                  name: operator.accuracy != null ? `YOU (±${distanceLabel(operator.accuracy)})` : 'YOU',
                   lat: operator.lat,
                   lon: operator.lon
               }
@@ -356,7 +363,10 @@ const GroundStationLinkMap: React.FC<Props> = React.memo(({ adcs, comms, host, i
                     className={styles.map}
                     scrollWheelZoom={false}
                     worldCopyJump={true}
+                    attributionControl={false}
                 >
+                    {/* Without the Leaflet prefix; the tiles' own credit stays. */}
+                    <AttributionControl prefix={false} />
                     {/* Esri's dark grey canvas: no key and no account. Carto's
                         dark_all, used until 2026-12-06, began answering every
                         keyless request with an "API KEY REQUIRED" tile. The
@@ -416,7 +426,7 @@ const GroundStationLinkMap: React.FC<Props> = React.memo(({ adcs, comms, host, i
                                                 : `${currentAlt.toFixed(1)} m`
                                             : '—'}
                                     </div>
-                                    {located && toStation != null && <div>To you: {formatDistance(toStation)}</div>}
+                                    {located && toStation != null && <div>To you: {distanceLabel(toStation)}</div>}
                                 </div>
                             </Tooltip>
                         </Marker>
@@ -432,7 +442,7 @@ const GroundStationLinkMap: React.FC<Props> = React.memo(({ adcs, comms, host, i
                             offset={[0, -5]}
                         >
                             {station.name}
-                            {toStation != null ? ` · ${formatDistance(toStation)} to the satellite` : ''}
+                            {toStation != null ? ` · ${distanceLabel(toStation)} to the satellite` : ''}
                         </Tooltip>
                     </CircleMarker>
                 </MapContainer>

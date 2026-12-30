@@ -1,21 +1,12 @@
-import React, { useEffect } from 'react'
-import { Provider } from 'react-redux'
+import React from 'react'
 
-import { store } from './app/store'
 import Dashboard from './components/Dashboard/Dashboard'
+import FieldDashboard from './components/FieldDashboard/FieldDashboard'
+import { getSource } from './features/telemetry/useSource'
 
 import './styles/global.scss'
 
-const App: React.FC = () => {
-    useEffect(() => {
-        document.documentElement.setAttribute('data-theme', 'dark')
-    }, [])
-
-    return (
-        <Provider store={store}>
-            <Dashboard />
-        </Provider>
-    )
-}
+/** Two pages: beside the satellite, and out of its Wi-Fi's reach. */
+const App: React.FC = () => (getSource().kind === 'radio' ? <FieldDashboard /> : <Dashboard />)
 
 export default App

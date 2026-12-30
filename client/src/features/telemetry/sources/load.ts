@@ -5,7 +5,7 @@
  * either one pulling the other in — `index.ts` explains why that matters.
  */
 
-import { decodeMission, decodeTelemetry, num, str } from '../decode'
+import { decodeAttitudeRow, decodeMission, decodeTelemetry, num, str } from '../decode'
 import type { RadioEvent } from '../types'
 
 import type { Recording } from './replay'
@@ -39,18 +39,7 @@ export const decodeRadioLogRow = (row: Record<string, unknown>): RadioEvent | nu
 export const loadRecording = (raw: Record<string, unknown>): Recording => ({
     mission: decodeMission((raw.mission ?? {}) as Record<string, unknown>),
     telemetry: ((raw.telemetry ?? []) as unknown[]).map((row) => decodeTelemetry(row as Record<string, unknown>)),
-    attitude: ((raw.attitude ?? []) as unknown[]).map((row) => {
-        const sample = row as Record<string, unknown>
-        return {
-            t: num(sample.t) ?? 0,
-            quaternion: {
-                w: num(sample.quat_w),
-                x: num(sample.quat_x),
-                y: num(sample.quat_y),
-                z: num(sample.quat_z)
-            }
-        }
-    }),
+    attitude: ((raw.attitude ?? []) as Array<Record<string, unknown>>).map(decodeAttitudeRow),
     radio: ((raw.radio ?? []) as unknown[])
         .map((row) => decodeRadioLogRow(row as Record<string, unknown>))
         .filter((event): event is RadioEvent => event != null)

@@ -1,7 +1,8 @@
 import * as echarts from 'echarts'
 
+import { render, screen } from '@testing-library/react'
+
 import { mockTelemetryRecord } from '../../test-fixtures'
-import { render, screen } from '../../test-utils'
 
 import TelemetryGraphsWidget from './TelemetryGraphsWidget'
 
@@ -63,7 +64,7 @@ describe('TelemetryGraphsWidget', () => {
         const chart = (echarts.init as jest.Mock).mock.results[0].value
         const option = chart.setOption.mock.calls[0][0]
         const data = option.series[0].data as Array<[Date, number | null]>
-        expect(data.map(([, value]) => value)).toEqual([4.2, 4.1, null])
+        expect(data.map(([, value]) => value)).toStrictEqual([4.2, 4.1, null])
         expect(data[0][0].getTime()).toBeLessThan(data[1][0].getTime())
     })
 
@@ -119,7 +120,14 @@ describe('TelemetryGraphsWidget', () => {
         const names = (echarts.init as jest.Mock).mock.results.map(
             (r) => r.value.setOption.mock.calls[0][0].series[0].name
         )
-        expect(names).toEqual(['Battery Voltage', 'Battery', 'Air Temp (SEN0501)', 'Humidity', 'SoC Temp', 'CPU Usage'])
+        expect(names).toStrictEqual([
+            'Battery Voltage',
+            'Battery',
+            'Air Temp (SEN0501)',
+            'Humidity',
+            'SoC Temp',
+            'CPU Usage'
+        ])
     })
 
     it('floats the tooltip over the page instead of inside the clipped card', () => {

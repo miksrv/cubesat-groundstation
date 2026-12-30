@@ -66,7 +66,8 @@ const radioAt = (offsetSec: number, text: string): RadioEvent => ({
 
 const sample = (offsetSec: number, w: number, x: number) => ({
     t: START + offsetSec,
-    quaternion: { w, x, y: 0, z: 0 }
+    quaternion: { w, x, y: 0, z: 0 },
+    gyro: { x: 0, y: 0, z: 0 }
 })
 
 const recording = (radio: RadioEvent[], attitude: Array<ReturnType<typeof sample>> = []): Recording => ({
@@ -99,15 +100,15 @@ describe('ReplaySource radio replay', () => {
         const stop = source.subscribeRadio((event) => heard.push(event.text ?? ''))
         // subscribeRadio alone must drive the clock: the radio table can be the
         // only subscriber and still see traffic.
-        expect(heard).toEqual(['first'])
+        expect(heard).toStrictEqual(['first'])
 
         jest.advanceTimersByTime(wallMsFor(25))
-        expect(heard).toEqual(['first', 'second'])
+        expect(heard).toStrictEqual(['first', 'second'])
 
         // The loop wraps: the log replays with the mission, not once ever. The
         // last row is at 30 s, so the tick that lands past it rewinds.
         jest.advanceTimersByTime(wallMsFor(7.5))
-        expect(heard).toEqual(['first', 'second', 'first'])
+        expect(heard).toStrictEqual(['first', 'second', 'first'])
         stop()
     })
 })
@@ -153,7 +154,7 @@ describe('ReplaySource playhead', () => {
 
         // Four ticks, playhead at 0 / 2.5 / 5 / 7.5 — and every one of them
         // reports the sample from second 0, because that is when it was measured.
-        expect(seen).toEqual([START, START, START, START])
+        expect(seen).toStrictEqual([START, START, START, START])
         stop()
     })
 

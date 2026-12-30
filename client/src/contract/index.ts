@@ -30,7 +30,7 @@ export interface JsonSchema {
     anyOf?: JsonSchema[]
 }
 
-export interface ContractCommand {
+interface ContractCommand {
     command: string
     handler: string
     params: JsonSchema | null

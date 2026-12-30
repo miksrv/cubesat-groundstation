@@ -10,7 +10,7 @@
 #
 # so a deploy needs curl and rsync, not this checkout or a particular laptop,
 # and what runs on the satellite is a tag. The public demo is not built here: it
-# is the replay build, deployed by deploy.yml.
+# is the simulation build, deployed by deploy.yml.
 name: Release
 
 on:
@@ -22,11 +22,11 @@ permissions:
 
 jobs:
   dashboard-live:
-    name: Attach dashboard-live.tar.gz
+    name: Attach the builds
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.release.tag_name }}
 
@@ -34,7 +34,7 @@ jobs:
         run: corepack enable
 
       - name: Install Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: 'yarn'
@@ -57,7 +57,14 @@ jobs:
       - name: Pack
         run: tar -czf dashboard-live.tar.gz -C client/dist .
 
+      # The field dashboard: the Python receiver with its page already built, so
+      # the computer in the field needs Python and no Node.
+      - name: Build and pack the receiver
+        run: |
+          (cd client && yarn build:radio)
+          tar -czf cubesat-receiver.tar.gz --exclude=tests receiver
+
       - name: Attach to the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ github.event.release.tag_name }}" dashboard-live.tar.gz --clobber
+        run: gh release upload "${{ github.event.release.tag_name }}" dashboard-live.tar.gz cubesat-receiver.tar.gz --clobber

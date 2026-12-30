@@ -10,18 +10,6 @@
 *.swo
 *~
 
-# Docker
-docker/mysql/data/
-
-# Backend (PHP/CodeIgniter)
-server/vendor/
-server/.env
-server/writable/logs/*
-server/writable/cache/*
-server/writable/session/*
-server/writable/uploads/*
-!server/writable/.htaccess
-
 # Frontend (React/Node)
 client/node_modules/
 client/dist/
@@ -43,15 +31,6 @@ client/.yarn/install-state.gz
 client/.pnp.cjs
 client/.pnp.loader.mjs
 
-# Testing
-server/tests/_output/
-client/cypress/videos/
-client/cypress/screenshots/
-
 # Logs
 *.log
 logs/
-
-# Database backups
-*.sql.gz
-*.sql.backup

@@ -1,12 +1,9 @@
 import React from 'react'
-import { Container, Skeleton } from 'simple-react-ui-kit'
 
 import type { DhsStatus, LiveState, ObcStatus } from '../../features/telemetry/types'
 import { applyObcVerdict, getDhsStatus } from '../../utils/subsystemStatus'
 import StatRow from '../common/StatRow/StatRow'
-import StatusBadge from '../common/StatusBadge/StatusBadge'
-
-import styles from './FlightRecorderWidget.module.scss'
+import SubsystemCard from '../common/SubsystemCard/SubsystemCard'
 
 interface Props {
     dhs: DhsStatus | null
@@ -55,60 +52,49 @@ const FlightRecorderWidget: React.FC<Props> = React.memo(({ dhs, obc, isLoading 
     const status = applyObcVerdict(getDhsStatus(live), live)
 
     return (
-        <Container
+        <SubsystemCard
             title='Flight Recorder'
-            className={styles.panel}
+            loading={showSkeleton}
+            health={status}
         >
-            {showSkeleton && <Skeleton style={{ height: '200px', width: '100%' }} />}
-            {!showSkeleton && (
-                <div className={styles.body}>
-                    <StatRow
-                        label='Recording'
-                        value={dhs ? (dhs.recording ? `mission ${dhs.mission?.id ?? '?'}` : 'idle') : '—'}
-                        accent={dhs?.recording ? 'green' : 'default'}
-                    />
-                    <StatRow
-                        label='Mission rows'
-                        value={dhs?.mission?.rows != null ? `${dhs.mission.rows}` : '—'}
-                        mono
-                    />
-                    <StatRow
-                        label='Attitude track'
-                        value={writtenPlusHeld(dhs?.attitude ?? null)}
-                        mono
-                        accent={dhs?.attitude?.buffered != null && dhs.attitude.buffered > 0 ? 'orange' : 'default'}
-                    />
-                    <StatRow
-                        label='Radio log'
-                        value={writtenPlusHeld(dhs?.radio ?? null)}
-                        mono
-                        accent={dhs?.radio?.buffered != null && dhs.radio.buffered > 0 ? 'orange' : 'default'}
-                    />
-                    <StatRow
-                        label='Database'
-                        value={megabytes(dhs?.dbSizeBytes ?? null)}
-                        mono
-                    />
-                    <StatRow
-                        label='Last write'
-                        value={dhs ? time(dhs.lastWrite) : '—'}
-                        mono
-                    />
-                    <StatRow
-                        label='Retention'
-                        value={dhs?.retentionDays != null ? `${dhs.retentionDays} days` : '—'}
-                        mono
-                    />
-                    <div className={styles.footer}>
-                        <span className={styles.footerLabel}>{status.detail}</span>
-                        <StatusBadge
-                            status={status.status}
-                            label={status.status === 'OK' ? 'NOMINAL' : undefined}
-                        />
-                    </div>
-                </div>
-            )}
-        </Container>
+            <StatRow
+                label='Recording'
+                value={dhs ? (dhs.recording ? `mission ${dhs.mission?.id ?? '?'}` : 'idle') : '—'}
+                accent={dhs?.recording ? 'green' : 'default'}
+            />
+            <StatRow
+                label='Mission rows'
+                value={dhs?.mission?.rows != null ? `${dhs.mission.rows}` : '—'}
+                mono
+            />
+            <StatRow
+                label='Attitude track'
+                value={writtenPlusHeld(dhs?.attitude ?? null)}
+                mono
+                accent={dhs?.attitude?.buffered != null && dhs.attitude.buffered > 0 ? 'orange' : 'default'}
+            />
+            <StatRow
+                label='Radio log'
+                value={writtenPlusHeld(dhs?.radio ?? null)}
+                mono
+                accent={dhs?.radio?.buffered != null && dhs.radio.buffered > 0 ? 'orange' : 'default'}
+            />
+            <StatRow
+                label='Database'
+                value={megabytes(dhs?.dbSizeBytes ?? null)}
+                mono
+            />
+            <StatRow
+                label='Last write'
+                value={dhs ? time(dhs.lastWrite) : '—'}
+                mono
+            />
+            <StatRow
+                label='Retention'
+                value={dhs?.retentionDays != null ? `${dhs.retentionDays} days` : '—'}
+                mono
+            />
+        </SubsystemCard>
     )
 })
 

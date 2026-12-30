@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo } from 'react'
-import { CircleMarker, MapContainer, Polyline, Popup, TileLayer, useMap } from 'react-leaflet'
+import { AttributionControl, CircleMarker, MapContainer, Polyline, Popup, TileLayer, useMap } from 'react-leaflet'
 import { Container, Skeleton } from 'simple-react-ui-kit'
 
 import type { TelemetryRecord } from '../../features/telemetry/types'
@@ -19,6 +19,9 @@ interface Props {
     /** How many photographs the mission has in all, placed or not. */
     photoCount: number
     isLoading: boolean
+    /** The satellite is out there now: the map keeps it in view, and there is
+     *  neither a part of the track still ahead nor a photograph to pin. */
+    following?: boolean
 }
 
 const TRACK = '#3b82f6'
@@ -42,6 +45,19 @@ const FitTrack: React.FC<{ points: Array<[number, number]>; mission: string }> =
     return null
 }
 
+/** Keeps the newest position in view without fighting a map moved by hand:
+ *  it pans only once the satellite has left the screen. */
+const Follow: React.FC<{ to: [number, number] }> = ({ to }) => {
+    const map = useMap()
+    const [lat, lon] = to
+    useEffect(() => {
+        if (!map.getBounds().contains([lat, lon])) {
+            map.panTo([lat, lon])
+        }
+    }, [map, lat, lon])
+    return null
+}
+
 /**
  * The trip on a map: where the satellite went, how far the replay has got, and
  * where each photograph was taken.
@@ -52,7 +68,8 @@ const FitTrack: React.FC<{ points: Array<[number, number]>; mission: string }> =
  * footer says how many could not be placed, so a sparse map is not mistaken for
  * a mission that took few pictures.
  */
-const MissionTrackMap: React.FC<Props> = React.memo(({ track, playhead, photos, photoCount, isLoading }) => {
+const MissionTrackMap: React.FC<Props> = React.memo((props) => {
+    const { track, playhead, photos, photoCount, isLoading, following = false } = props
     const fixes = useMemo(() => fixesOf(track), [track])
     const points = useMemo(() => fixes.map((fix): [number, number] => [fix.lat, fix.lon]), [fixes])
     const travelled = useMemo(
@@ -63,7 +80,9 @@ const MissionTrackMap: React.FC<Props> = React.memo(({ track, playhead, photos, 
         [fixes, points, playhead]
     )
     const here = travelled.length > 0 ? travelled[travelled.length - 1] : null
-    const missionKey = `${fixes[0]?.at ?? 'none'}`
+    // A live track loses its oldest rows as it grows, so its start is no key:
+    // it is framed once, and from then on the map only follows.
+    const missionKey = following ? 'live' : `${fixes[0]?.at ?? 'none'}`
 
     return (
         <Container
@@ -77,7 +96,9 @@ const MissionTrackMap: React.FC<Props> = React.memo(({ track, playhead, photos, 
                     <div className={styles.mapWrapper}>
                         {points.length === 0 ? (
                             <div className={styles.empty}>
-                                No GNSS fix was recorded on this mission — there is no track to draw
+                                {following
+                                    ? 'No position received yet'
+                                    : 'No GNSS fix was recorded on this mission — there is no track to draw'}
                             </div>
                         ) : (
                             <MapContainer
@@ -85,7 +106,10 @@ const MissionTrackMap: React.FC<Props> = React.memo(({ track, playhead, photos, 
                                 zoom={15}
                                 className={styles.map}
                                 scrollWheelZoom={true}
+                                attributionControl={false}
                             >
+                                {/* Without the Leaflet prefix; the tiles' own credit stays. */}
+                                <AttributionControl prefix={false} />
                                 <TileLayer
                                     url='https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}'
                                     attribution='Tiles &copy; Esri'
@@ -96,6 +120,7 @@ const MissionTrackMap: React.FC<Props> = React.memo(({ track, playhead, photos, 
                                     points={points}
                                     mission={missionKey}
                                 />
+                                {following && here != null && <Follow to={here} />}
                                 <Polyline
                                     positions={points}
                                     pathOptions={{ color: TRACK, weight: 3, opacity: 0.35 }}
@@ -163,24 +188,28 @@ const MissionTrackMap: React.FC<Props> = React.memo(({ track, playhead, photos, 
                             />
                             travelled
                         </span>
-                        <span className={styles.legendItem}>
-                            <span
-                                className={styles.legendLine}
-                                style={{ borderColor: TRACK }}
-                            />
-                            still ahead
-                        </span>
-                        <span className={styles.legendItem}>
-                            <span
-                                className={styles.legendDot}
-                                style={{ background: PHOTO }}
-                            />
-                            {photoCount === 0
-                                ? 'no photographs'
-                                : photos.length === photoCount
-                                  ? `${photoCount} photographs`
-                                  : `${photos.length} of ${photoCount} photographs placed — the rest had no fix nearby`}
-                        </span>
+                        {!following && (
+                            <>
+                                <span className={styles.legendItem}>
+                                    <span
+                                        className={styles.legendLine}
+                                        style={{ borderColor: TRACK }}
+                                    />
+                                    still ahead
+                                </span>
+                                <span className={styles.legendItem}>
+                                    <span
+                                        className={styles.legendDot}
+                                        style={{ background: PHOTO }}
+                                    />
+                                    {photoCount === 0
+                                        ? 'no photographs'
+                                        : photos.length === photoCount
+                                          ? `${photoCount} photographs`
+                                          : `${photos.length} of ${photoCount} photographs placed — the rest had no fix nearby`}
+                                </span>
+                            </>
+                        )}
                     </div>
                 </>
             )}

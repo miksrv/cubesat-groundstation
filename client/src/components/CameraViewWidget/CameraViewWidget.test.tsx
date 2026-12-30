@@ -1,5 +1,6 @@
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
+
 import type { CameraShot } from '../../features/telemetry/types'
-import { act, fireEvent, render, screen, within } from '../../test-utils'
 
 import CameraViewWidget from './CameraViewWidget'
 

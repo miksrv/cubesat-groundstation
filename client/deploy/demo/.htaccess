@@ -1,6 +1,6 @@
-# The public demo (PUBLIC_SOURCE=replay) on Apache shared hosting, served from
+# The public demo (PUBLIC_SOURCE=simulation) on Apache shared hosting, served from
 # the domain root (https://cubesat.miksoft.pro/). Copied into dist/ by
-# rsbuild.config.ts for the replay build only — the satellite's own build is
+# rsbuild.config.ts for the simulation build only — the satellite's own build is
 # served by the cubesat-dashboard service and has no use for it.
 #
 # The page is static and has no backend: no API to rewrite to and nothing that

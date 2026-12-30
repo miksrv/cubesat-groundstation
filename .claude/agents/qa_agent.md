@@ -8,14 +8,17 @@ were removed, and the satellite owns the database.
 ```bash
 cd client
 yarn install --immutable
+yarn typecheck
 yarn eslint:check
 yarn prettier:check
 yarn test
 yarn build                          # the satellite's build
-PUBLIC_SOURCE=replay yarn build     # the public demo's build
+yarn build:demo                     # the public demo's build
+yarn build:radio                    # the field dashboard's build
+PUBLIC_SOURCE=replay yarn build     # the bundled recording
 ```
 
-**Both builds, always.** The data source is swapped by a bundler alias (`#active-source`), so a
+**Every build, always.** The data source is swapped by a bundler alias (`#active-source`), so a
 break in the module that is not aliased in is invisible from the other build.
 
 ## What tests may and may not do

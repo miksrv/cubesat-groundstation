@@ -1,10 +1,11 @@
 import { act } from 'react'
 
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+
 import { postNotice } from '../../features/console/notices'
 import { mockComms, mockLiveState, mockTelemetryRecord } from '../../test-fixtures'
 import type { FakeSource } from '../../test-source'
 import { installFakeSource } from '../../test-source'
-import { fireEvent, render, screen, waitFor } from '../../test-utils'
 
 import MissionConsoleWidget, { ANSWER_WAIT_MS, OUTCOME_WAIT_MS } from './MissionConsoleWidget'
 
@@ -259,7 +260,9 @@ describe('MissionConsoleWidget', () => {
             />
         )
         runCommand('profile ground')
-        await waitFor(() => expect(source.sent).toEqual([{ command: 'set_profile', params: { profile: 'GROUND' } }]))
+        await waitFor(() =>
+            expect(source.sent).toStrictEqual([{ command: 'set_profile', params: { profile: 'GROUND' } }])
+        )
         // Nothing is printed on the way out. The line appears when the command
         // comes back off the bus — see the echo tests below.
         expect(screen.queryByText(/set_profile published/)).not.toBeInTheDocument()
@@ -328,7 +331,7 @@ describe('MissionConsoleWidget', () => {
         expect(screen.getByText(/beacon on\|off/)).toBeInTheDocument()
         expect(screen.getByText(/GROUND \| FLIGHT \| MAINTENANCE/)).toBeInTheDocument()
         expect(screen.getByText(/reboot\s+- reboot the satellite/)).toBeInTheDocument()
-        expect(screen.getByText(/pos\s+- position/)).toBeInTheDocument()
+        expect(screen.getByText(/pos\s+- last known position/)).toBeInTheDocument()
     })
 
     it('answers pos locally, in the radio reply syntax', async () => {
@@ -343,7 +346,20 @@ describe('MissionConsoleWidget', () => {
         )
         runCommand('pos')
         expect(await screen.findByText(/re=pos lat=55\.7558 lon=37\.6173 fix=1/)).toBeInTheDocument()
-        expect(source.sent).toEqual([])
+        expect(source.sent).toStrictEqual([])
+    })
+
+    it('names the network in sys, as the radio reply does', async () => {
+        const network = { mode: 'ap' as const, ssid: 'my cube', clients: 1, fallback: true, address: '192.168.66.1' }
+        render(
+            <MissionConsoleWidget
+                live={{ ...mockLiveState, host: { ...mockLiveState.host!, network } }}
+                latest={mockTelemetryRecord}
+            />
+        )
+        runCommand('sys')
+        // A name with a space in it is left out there, so it is left out here.
+        expect(await screen.findByText(/re=sys .*wifi=ap-fb ip=192\.168\.66\.1$/)).toBeInTheDocument()
     })
 
     it('answers a query with err=nodata rather than a line of zeros', async () => {
@@ -365,7 +381,7 @@ describe('MissionConsoleWidget', () => {
             />
         )
         runCommand('!photo')
-        await waitFor(() => expect(source.sent).toEqual([{ command: 'take_photo' }]))
+        await waitFor(() => expect(source.sent).toStrictEqual([{ command: 'take_photo' }]))
     })
 
     it('answers a verb the satellite no longer has like any other unknown line', async () => {
@@ -380,7 +396,7 @@ describe('MissionConsoleWidget', () => {
         )
         runCommand('timelapse 15')
         expect(await screen.findByText(/unknown/i)).toBeInTheDocument()
-        expect(source.sent).toEqual([])
+        expect(source.sent).toStrictEqual([])
     })
 
     it('answers bad arguments with a usage line instead of guessing', async () => {
@@ -392,7 +408,7 @@ describe('MissionConsoleWidget', () => {
         )
         runCommand('restart')
         expect(await screen.findByText('usage: restart <adcs|payload|dhs|comms>')).toBeInTheDocument()
-        expect(source.sent).toEqual([])
+        expect(source.sent).toStrictEqual([])
     })
 
     it('starts and stops the scheduled beacon with beacon on|off', async () => {
@@ -408,7 +424,7 @@ describe('MissionConsoleWidget', () => {
         // all. The satellite still accepts the old name as an alias, and this
         // build deliberately does not send it.
         await waitFor(() =>
-            expect(source.sent).toEqual([{ command: 'set_comms_config', params: { beacon_enabled: false } }])
+            expect(source.sent).toStrictEqual([{ command: 'set_comms_config', params: { beacon_enabled: false } }])
         )
     })
 
@@ -424,7 +440,7 @@ describe('MissionConsoleWidget', () => {
         )
         runCommand('lora on')
         await waitFor(() =>
-            expect(source.sent).toEqual([{ command: 'set_comms_config', params: { beacon_enabled: true } }])
+            expect(source.sent).toStrictEqual([{ command: 'set_comms_config', params: { beacon_enabled: true } }])
         )
     })
 
@@ -440,7 +456,7 @@ describe('MissionConsoleWidget', () => {
         )
         runCommand('profile orbit')
         expect(await screen.findByText(/Unknown profile/)).toBeInTheDocument()
-        expect(source.sent).toEqual([])
+        expect(source.sent).toStrictEqual([])
     })
 
     it('refuses the profiles the satellite retired', async () => {
@@ -454,7 +470,7 @@ describe('MissionConsoleWidget', () => {
         )
         runCommand('profile demo')
         expect(await screen.findByText('Unknown profile. One of: GROUND, FLIGHT, MAINTENANCE')).toBeInTheDocument()
-        expect(source.sent).toEqual([])
+        expect(source.sent).toStrictEqual([])
     })
 
     it('accepts maintenance, which only the console and the CLI offer', async () => {
@@ -466,7 +482,7 @@ describe('MissionConsoleWidget', () => {
         )
         runCommand('profile maintenance')
         await waitFor(() =>
-            expect(source.sent).toEqual([{ command: 'set_profile', params: { profile: 'MAINTENANCE' } }])
+            expect(source.sent).toStrictEqual([{ command: 'set_profile', params: { profile: 'MAINTENANCE' } }])
         )
     })
 
@@ -492,6 +508,6 @@ describe('MissionConsoleWidget', () => {
         )
         runCommand('reboot obc')
         expect(await screen.findByText('reboot takes no arguments')).toBeInTheDocument()
-        expect(source.sent).toEqual([])
+        expect(source.sent).toStrictEqual([])
     })
 })

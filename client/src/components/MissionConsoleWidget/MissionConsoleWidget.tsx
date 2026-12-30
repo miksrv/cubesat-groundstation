@@ -8,6 +8,7 @@ import type {
     CommandResult,
     LiveState,
     Profile,
+    QueryName,
     TelemetryRecord,
     TelemetrySnapshot
 } from '../../features/telemetry/types'
@@ -20,12 +21,6 @@ interface Props {
     live: LiveState
     /** For uptime and the host metrics, which only DHS records. */
     latest: TelemetryRecord | null
-    /** True while a recorded mission is being replayed. The console stays on the
-     *  page — the widget set does not change with the mode — but nothing can be
-     *  typed into it: there is no present to command, and a queued command that
-     *  reached the satellite anyway would act on *now* while the operator is
-     *  looking at a past afternoon. */
-    disabled?: boolean
 }
 
 /**
@@ -52,8 +47,8 @@ interface Props {
 const HELP_TEXT = [
     'Satellite commands - the same lines work over the Meshtastic uplink:',
     '  ping                    - proof of life',
-    '  pos                     - position, with the age of the fix',
-    '  sys                     - cpu, ram, disk, uptime',
+    '  pos                     - last known position',
+    '  sys                     - cpu, ram, disk, uptime, network',
     '  env                     - temperature, humidity, pressure, light',
     '  mission                 - the mission being recorded',
     '  photo                   - take one photograph',
@@ -70,9 +65,24 @@ const HELP_TEXT = [
     '  help                    - show this message'
 ]
 
-/** The queries COMMS answers itself over the radio; the console answers them
- *  locally, from the same telemetry the rest of the page renders. */
-type QueryName = 'ping' | 'pos' | 'sys' | 'env' | 'mission'
+/** The help, without what this source will not send. */
+const helpText = (): string[] => {
+    const refuses = getSource().refuses?.bind(getSource())
+    if (refuses == null) {
+        return HELP_TEXT
+    }
+    return HELP_TEXT.flatMap((line) => {
+        const verb = line.trim().split(' ')[0]
+        if (verb === 'profile') {
+            const offered = PROFILES.filter(
+                (profile) => refuses({ command: 'set_profile', params: { profile } }) == null
+            )
+            return [line.replace(PROFILES.join(' | '), offered.join(' | '))]
+        }
+        const parsed = parseConsoleLine(verb)
+        return parsed != null && 'command' in parsed && refuses(parsed.command) != null ? [] : [line]
+    })
+}
 
 export type Parsed = { command: Command } | { query: QueryName } | { usage: string } | null
 
@@ -158,7 +168,7 @@ export const parseConsoleLine = (line: string): Parsed => {
             // The satellite gained the handler on 2026-09-01: OBC relays it,
             // HOSTD executes it against the allowlist. Which services exist is
             // the satellite's answer, so this only checks the shape.
-            if (args.length === 1) {
+            if (args.length === 1 && /^[a-z]+$/i.test(args[0])) {
                 return { command: { command: 'restart_service', params: { service: args[0] } } }
             }
             return { usage: 'usage: restart <adcs|payload|dhs|comms>' }
@@ -233,6 +243,20 @@ const busLine = (echo: CommandEcho): string => {
     return [`→ ${echo.command}`, ...params].join(' ')
 }
 
+/** `wifi=`, `ssid=` and `ip=`, as COMMS adds them to its `sys` reply. A name
+ *  with a space in it is left out there, and so it is here. */
+const networkFields = (live: LiveState): Array<[string, string | null]> => {
+    const network = live.host?.network
+    if (network == null) {
+        return []
+    }
+    return [
+        ['wifi', network.mode === 'ap' && network.fallback ? 'ap-fb' : network.mode],
+        ['ssid', network.ssid && !/\s/.test(network.ssid) ? network.ssid : null],
+        ['ip', network.address || null]
+    ]
+}
+
 /**
  * The console's answers to the query verbs, printed in the radio reply's own
  * field syntax — over LoRa these come back as a beacon, and an operator who
@@ -275,7 +299,8 @@ const answerQuery = (query: QueryName, live: LiveState, latest: TelemetryRecord 
                 ['ram', latest.ramPercent != null ? latest.ramPercent.toFixed(0) : null],
                 ['disk', latest.diskPercent != null ? latest.diskPercent.toFixed(0) : null],
                 ['up', latest.uptimeSeconds != null ? `${(latest.uptimeSeconds / 3600).toFixed(1)}h` : null],
-                ['tc', latest.cpuTemperature != null ? latest.cpuTemperature.toFixed(1) : null]
+                ['tc', latest.cpuTemperature != null ? latest.cpuTemperature.toFixed(1) : null],
+                ...networkFields(live)
             ])
         }
         case 'env': {
@@ -297,7 +322,7 @@ const answerQuery = (query: QueryName, live: LiveState, latest: TelemetryRecord 
             }
             return replyLine('mission', [
                 ['m', String(live.dhs.mission.id)],
-                ['rows', String(live.dhs.mission.rows)]
+                ['rows', live.dhs.mission.rows != null ? String(live.dhs.mission.rows) : null]
             ])
         }
     }
@@ -328,7 +353,7 @@ const TONE_OF: Record<CommandResult['status'], Tone> = {
  * answers the way a shell prints a program's output: the service, the outcome,
  * the satellite's own sentence.
  */
-export const resultLine = (result: CommandResult): Line => ({
+const resultLine = (result: CommandResult): Line => ({
     text: `  ↳ ${result.service} ${result.status}: ${result.message}`,
     tone: TONE_OF[result.status]
 })
@@ -346,7 +371,7 @@ export const OUTCOME_WAIT_MS = 90_000
  *  ones still print; they just cannot time out. */
 const MAX_TRACKED = 100
 
-const MissionConsoleWidget: React.FC<Props> = ({ live, latest, disabled = false }) => {
+const MissionConsoleWidget: React.FC<Props> = ({ live, latest }) => {
     const [lines, setLines] = useState<Line[]>([
         { text: 'CubeSat Mission Console v1.0' },
         { text: 'Type "help" for a list of commands.' }
@@ -444,7 +469,7 @@ const MissionConsoleWidget: React.FC<Props> = ({ live, latest, disabled = false 
             getSource().subscribeCommands((echo) => {
                 print(busLine(echo))
                 if (echo.requestId != null && !tracked.current.has(echo.requestId)) {
-                    track(echo.requestId, ANSWER_WAIT_MS)
+                    track(echo.requestId, getSource().capabilities.answerWaitMs ?? ANSWER_WAIT_MS)
                 }
             }),
         []
@@ -460,7 +485,9 @@ const MissionConsoleWidget: React.FC<Props> = ({ live, latest, disabled = false 
             getSource().subscribeCommandResults((result) => {
                 print(resultLine(result))
                 if (result.requestId != null) {
-                    track(result.requestId, result.status === 'accepted' ? OUTCOME_WAIT_MS : null)
+                    // Over the radio one answer is all there is.
+                    const more = result.status === 'accepted' && getSource().capabilities.answerWaitMs == null
+                    track(result.requestId, more ? OUTCOME_WAIT_MS : null)
                 }
             }),
         []
@@ -469,6 +496,8 @@ const MissionConsoleWidget: React.FC<Props> = ({ live, latest, disabled = false 
     // What a widget could not say for itself: a publish that never reached the
     // broker has no echo above, and it is the failure most worth not missing.
     useEffect(() => subscribeNotices(print), [])
+
+    const printFailure = (error: unknown) => print(error instanceof Error ? error.message : 'Command failed.')
 
     const runStatus = () => {
         if (!live.obc) {
@@ -483,7 +512,7 @@ const MissionConsoleWidget: React.FC<Props> = ({ live, latest, disabled = false 
             `  Mission state: ${live.obc.status}`,
             `  Profile:       ${live.host?.profile ?? live.obc.profile ?? 'unknown'}`,
             `  Battery:       ${live.eps?.voltage?.toFixed(3) ?? '-'} V (${live.eps?.batteryPercent?.toFixed(0) ?? '-'}%)`,
-            `  Recording:     ${live.dhs?.recording ? `mission ${live.dhs.mission?.id ?? '?'}` : 'no'}`,
+            `  Recording:     ${!live.dhs ? '-' : live.dhs.recording ? `mission ${live.dhs.mission?.id ?? '?'}` : 'no'}`,
             `  Radio:         ${radioLine(live.comms)}`,
             `  Uptime:        ${latest?.uptimeSeconds != null ? `${Math.floor(latest.uptimeSeconds / 3600)}h` : '-'}`
         ])
@@ -505,7 +534,7 @@ const MissionConsoleWidget: React.FC<Props> = ({ live, latest, disabled = false 
             return
         }
         if (cmd === 'help') {
-            print(HELP_TEXT)
+            print(helpText())
             return
         }
         if (cmd === 'status') {
@@ -524,8 +553,18 @@ const MissionConsoleWidget: React.FC<Props> = ({ live, latest, disabled = false 
         }
         if ('query' in parsed) {
             // Answered locally, like COMMS answers them from its own caches
-            // over the radio: the data being asked about is already here.
-            print(answerQuery(parsed.query, live, latest))
+            // over the radio: the data being asked about is already here. On
+            // the field dashboard it is not, and the question goes out.
+            if (source.ask == null) {
+                print(answerQuery(parsed.query, live, latest))
+                return
+            }
+            await source.ask(parsed.query).catch(printFailure)
+            return
+        }
+        const refusal = source.refuses?.(parsed.command)
+        if (refusal != null) {
+            print(refusal)
             return
         }
 
@@ -535,7 +574,7 @@ const MissionConsoleWidget: React.FC<Props> = ({ live, latest, disabled = false 
             // `cubesat/command` a moment later and prints itself, once, however
             // it was sent. Printing here as well would double every line.
         } catch (error) {
-            print(error instanceof Error ? error.message : 'Command failed.')
+            printFailure(error)
         }
     }
 
@@ -566,9 +605,8 @@ const MissionConsoleWidget: React.FC<Props> = ({ live, latest, disabled = false 
                     className={styles.input}
                     value={input}
                     onChange={(e) => setInput(e.target.value)}
-                    placeholder={disabled ? 'Replaying a recorded mission — commands are off' : 'Type a command…'}
+                    placeholder='Type a command…'
                     autoComplete='off'
-                    disabled={disabled}
                 />
             </form>
         </Container>

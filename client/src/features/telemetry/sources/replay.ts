@@ -1,25 +1,24 @@
 /**
  * A recorded mission, played back. No backend of any kind.
  *
- * This is what the public demo runs on: a real walk exported from the
- * satellite's archive, bundled with the build, replayed in a loop. It is
- * deliberately **not** a generator. A synthetic satellite would need someone to
+ * A walk exported from the satellite's archive, bundled with the build and
+ * replayed in a loop: the trip layout, with no satellite around. The public demo
+ * ran on this until 2026-12-28 and now flies a simulated satellite instead (see
+ * `simulation.ts`). This source is deliberately **not** a generator. A synthetic satellite would need someone to
  * decide what plausible looks like, and every one of those decisions is a
  * chance to show something the hardware does not do — a `yaw` that always has a
  * value, a `uv_index` that is never withheld, a fix that never goes stale. What
  * a recording shows is what happened.
  *
- * It is also the whole of case 3's data layer. The page is static files on
- * ordinary hosting: no MQTT, no REST, no rewrite rules. If anything here starts
- * needing a server, the demo has stopped being a demo.
- *
  * The archive works too, from the same file — which is what makes the timeline
- * a feature of the demo rather than something only reachable on the satellite.
+ * reachable without the satellite.
  */
 
+import { epochOf } from '../../timeline/playback'
 import { liveStateFromRow } from '../fromRow'
 import type { AttitudeUpdate, ConnectionState, SourceCapabilities, TelemetrySource } from '../source'
 import type {
+    AttitudeSample,
     Command,
     CommandEcho,
     CommandResult,
@@ -53,7 +52,7 @@ const TICK_MS = 250
  * while the ADCS status beside it was from satellite-second 1800. Nothing said
  * so, because nothing in the widgets compared the two — until `NorthEstimator`
  * did, refused every pair as thousands of seconds apart, and left the compass
- * ring permanently unlettered in the demo. `GravityFrameCheck` was quietly
+ * ring permanently unlettered. `GravityFrameCheck` was quietly
  * pairing mismatched samples the whole time as well.
  *
  * The number is a compromise between two things the recording wants at once. Ten
@@ -69,10 +68,7 @@ const PLAYHEAD_STEP_S = 2.5
 export interface Recording {
     mission: MissionSummary
     telemetry: TelemetryRecord[]
-    attitude: Array<{
-        t: number
-        quaternion: { w: number | null; x: number | null; y: number | null; z: number | null }
-    }>
+    attitude: AttitudeSample[]
     /** The mission's radio traffic, ascending in `timestamp`. Empty for a
      *  recording made before `radio_log` existed — not the same as a silent
      *  radio, and `capabilities.radio` says which this is. */
@@ -225,11 +221,7 @@ export class ReplaySource implements TelemetrySource {
         return {
             mission: this.recording.mission,
             telemetry: this.recording.telemetry,
-            attitude: this.recording.attitude.map((sample) => ({
-                t: sample.t,
-                quaternion: sample.quaternion,
-                gyro: { x: null, y: null, z: null }
-            })),
+            attitude: this.recording.attitude,
             radio: this.recording.radio
         }
     }
@@ -292,8 +284,8 @@ export class ReplaySource implements TelemetrySource {
         const starts: number[] = []
         const ends: number[] = []
         if (rows.length > 0) {
-            starts.push(epoch(rows[0].timestamp))
-            ends.push(epoch(rows[rows.length - 1].timestamp))
+            starts.push(epochOf(rows[0].timestamp))
+            ends.push(epochOf(rows[rows.length - 1].timestamp))
         }
         if (samples.length > 0) {
             starts.push(samples[0].t)
@@ -333,7 +325,7 @@ export class ReplaySource implements TelemetrySource {
     private stepTelemetry(playhead: number): void {
         const rows = this.recording.telemetry
         let crossed = false
-        while (this.cursor < rows.length && epoch(rows[this.cursor].timestamp) <= playhead) {
+        while (this.cursor < rows.length && epochOf(rows[this.cursor].timestamp) <= playhead) {
             this.cursor += 1
             crossed = true
         }
@@ -383,8 +375,3 @@ export class ReplaySource implements TelemetrySource {
         this.attitudeListeners.forEach((listener) => listener({ t: sample.t, w, x, y, z }))
     }
 }
-
-/** Seconds, from a row's ISO timestamp. 0 for one that will not parse — the same
- *  answer the previous code gave, and a row with no readable time cannot be
- *  placed on a playhead at all. */
-const epoch = (timestamp: string): number => Date.parse(timestamp) / 1000 || 0

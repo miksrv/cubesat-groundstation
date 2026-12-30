@@ -70,10 +70,10 @@ export const SCENE_UP: THREE.Vector3 = new THREE.Vector3(0, 1, 0)
  * sample is one g plus a footfall; a few seconds of averaging leaves the g and
  * cancels the stride.
  */
-export const GRAVITY_TIME_CONSTANT_S = 3
+const GRAVITY_TIME_CONSTANT_S = 3
 
 /** How much smoothed history must exist before a verdict is offered at all. */
-export const GRAVITY_SETTLE_S = 3
+const GRAVITY_SETTLE_S = 3
 
 /**
  * The band of smoothed |a| within which the accelerometer can be read as
@@ -82,8 +82,8 @@ export const GRAVITY_SETTLE_S = 3
  * the world is, so the check reports `waiting` rather than a verdict it cannot
  * support.
  */
-export const GRAVITY_MIN_G = 0.7
-export const GRAVITY_MAX_G = 1.3
+const GRAVITY_MIN_G = 0.7
+const GRAVITY_MAX_G = 1.3
 
 /**
  * A standing audit of `SENSOR_WORLD_TO_SCENE` against the sensor that physically
@@ -199,11 +199,11 @@ const BODY_FORWARD = new THREE.Vector3(1, 0, 0)
  * the consistency check able to fail — and short enough that a re-reference
  * works its way out rather than poisoning the estimate for the session.
  */
-export const NORTH_TIME_CONSTANT_S = 60
+const NORTH_TIME_CONSTANT_S = 60
 
 /** How much accumulated evidence is needed before an angle is offered at all.
  *  ADCS publishes at 2 Hz, so this is a few seconds of agreement. */
-export const NORTH_MIN_WEIGHT = 8
+const NORTH_MIN_WEIGHT = 8
 
 /**
  * The largest gap between the attitude sample and the ADCS status it is
@@ -217,7 +217,7 @@ export const NORTH_MIN_WEIGHT = 8
  * even about a satellite standing still, because nothing observed the seconds
  * in between.
  */
-export const NORTH_MAX_SKEW_S = 6
+const NORTH_MAX_SKEW_S = 6
 
 /**
  * How much heading error the pairing may carry, in degrees.
@@ -233,7 +233,7 @@ export const NORTH_MAX_SKEW_S = 6
  * Four degrees is under `HEADING_SPREAD_TOLERANCE_DEG`, so a run of admitted
  * pairs cannot on its own manufacture the scatter that withdraws the compass.
  */
-export const NORTH_MAX_PAIRING_ERROR_DEG = 4
+const NORTH_MAX_PAIRING_ERROR_DEG = 4
 
 /**
  * Where north is in the scene, derived rather than assumed.

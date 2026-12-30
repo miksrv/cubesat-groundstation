@@ -1,5 +1,6 @@
+import { fireEvent, render, screen } from '@testing-library/react'
+
 import { mockTelemetryRecord } from '../../test-fixtures'
-import { fireEvent, render, screen } from '../../test-utils'
 
 import LiveTelemetryStreamWidget from './LiveTelemetryStreamWidget'
 

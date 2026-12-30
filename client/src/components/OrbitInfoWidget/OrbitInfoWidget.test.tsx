@@ -1,5 +1,6 @@
+import { render, screen } from '@testing-library/react'
+
 import type { OrbitState } from '../../features/orbit/simulate'
-import { render, screen } from '../../test-utils'
 
 import OrbitInfoWidget from './OrbitInfoWidget'
 

@@ -1,11 +1,11 @@
 /**
- * Generates the placeholder recording the static demo replays.
+ * Generates the placeholder recording the `replay` build plays.
  *
- * **This is a stand-in, and it is meant to be thrown away.** The demo is
- * supposed to replay a real walk exported from the satellite —
+ * **This is a stand-in, and it is meant to be thrown away.** That build is
+ * supposed to play a real walk exported from the satellite —
  * `GET /api/missions/<id>/export` — because a recording shows what the hardware
  * actually did, while a generator only ever shows what somebody thought it
- * would do. Nothing has run on the Raspberry Pi yet, so there is no export to
+ * would do. No walk has been recorded in `FLIGHT` yet, so there is no export to
  * bundle; this file fills the gap and should be replaced by the first real one.
  *
  * What it does copy faithfully is the *shape*, including the awkward parts,

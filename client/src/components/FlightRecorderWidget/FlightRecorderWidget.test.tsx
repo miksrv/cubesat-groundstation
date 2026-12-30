@@ -1,5 +1,6 @@
+import { render, screen } from '@testing-library/react'
+
 import { mockDhs, mockObc } from '../../test-fixtures'
-import { render, screen } from '../../test-utils'
 
 import FlightRecorderWidget from './FlightRecorderWidget'
 

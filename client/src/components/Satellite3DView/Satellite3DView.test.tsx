@@ -1,11 +1,12 @@
 import type React from 'react'
 import * as THREE from 'three'
 
+import { act, fireEvent, render, screen } from '@testing-library/react'
+
 import type { AttitudeUpdate } from '../../features/telemetry/source'
 import type { AdcsStatus } from '../../features/telemetry/types'
 import { mockAdcs } from '../../test-fixtures'
 import { FakeSource, installFakeSource } from '../../test-source'
-import { act, fireEvent, render, screen } from '../../test-utils'
 
 import { CAMERA_FACE_ROTATION } from './CubeSatModel'
 import Satellite3DView from './Satellite3DView'

@@ -16,16 +16,15 @@ Two documents are the authority, and they were written together:
 
 This repository is **one React interface over several data sources**, not a backend with a frontend
 attached. The same page draws the same satellite whether the numbers come from the satellite's own
-broker, from a mission replayed out of its archive, or from a recording bundled with a static build
-that has no backend at all.
+broker, from a mission replayed out of its archive, from a simulated satellite inside a static build that has no
+backend at all, or from the radio through the receiver on a field computer.
 
 The PHP/CodeIgniter backend and MySQL are **gone** — deleted, not deprecated. So is the cloud leg on
 the satellite's side. No cloud service is deployed and none is planned.
 
-**Stack:** React 19, Redux Toolkit (store kept, RTK Query removed with the backend it wrapped),
-Rsbuild 2, ECharts, Leaflet, three.js via react-three-fiber, mqtt.js, Jest. (Cypress went
-with the backend it stubbed; see ROADMAP.) A Python ground
-receiver will join it for the USB-Heltec case.
+**Stack:** React 19, Rsbuild 2, ECharts, Leaflet, three.js via react-three-fiber, mqtt.js, Jest. (Cypress went
+with the backend it stubbed; see ROADMAP.) `receiver/` is Python: the
+Meshtastic node, SQLite and a small HTTP server behind the field dashboard.
 
 ## The rules that are easy to undo
 
@@ -47,16 +46,17 @@ revision is known because two revisions read one register with formulas that dis
 forty. `?? 0` anywhere in a decoder or a widget undoes all of it.
 
 **The source is chosen by the bundler, never at runtime.** `#active-source` is an alias resolved in
-`rsbuild.config.ts` to `active.live.ts` or `active.replay.ts`; the module not chosen is never
-imported. Do not replace this with `if (demo)` — both halves would then ship, and a widget could
+`rsbuild.config.ts` to `active.live.ts`, `active.simulation.ts`, `active.radio.ts` or `active.replay.ts`; the module not chosen is never
+imported. Do not replace this with `if (demo)` — all of them would then ship, and a widget could
 come to depend on which one is running.
 
-**Widgets take plain props and know nothing about transport.** Data is fetched in exactly one place,
-`Dashboard.tsx`. A widget that reaches for the source directly has broken the property the whole
-data layer exists to hold.
+**Widgets take plain props and know nothing about transport.** Data is fetched in exactly one place
+per page, `Dashboard.tsx` or `FieldDashboard.tsx`. Three widgets also call the source, to *send*:
+the console, Quick Commands and the archive dialog. None may ask which source it is; they read
+`capabilities`, `ask` and `refuses`.
 
-**Attitude bypasses Redux.** It arrives at 2 Hz and drives one imperative three.js scene, so it goes
-into a ref and the scene interpolates on its own animation frame. A dispatch per sample would
+**Attitude bypasses React state.** It arrives at 2 Hz and drives one imperative three.js scene, so it goes
+into a ref and the scene interpolates on its own animation frame. A state update per sample would
 re-render the tree for a value only the WebGL scene consumes.
 
 **The satellite has three profiles: `GROUND`, `FLIGHT`, `MAINTENANCE`.** A profile *received* is
@@ -67,8 +67,8 @@ access point is up or the mode is unknown), and the archive dialog mirrors that.
 
 **Withhold rather than fabricate, here too.** Three panels used to show values the satellite does
 not measure: a battery current and wattage derived from a field no sensor produces, four
-per-subsystem temperatures where there are three thermometers, and an RSSI/SNR/latency link budget
-that Meshtastic never reports. They were removed, not dashed out. If a value is not in
+per-subsystem temperatures where there are three thermometers, and a latency and packet-loss link
+budget that Meshtastic never reports (it does report RSSI, SNR and hops, per received message). They were removed, not dashed out. If a value is not in
 `cubesat-sim`'s schema or payloads, it does not exist — do not add a row for it.
 
 **A row of cards has no empty space.** Every card in a row is as tall as the tallest, and none
@@ -76,8 +76,19 @@ shows a band of empty card under its content: one card sets the row's height, th
 list, picture or chart grid into the rest (`fill-card` / `fill-rest` in `styles/_mixins.scss`). When
 a layout changes, look at it on the page, because the empty space is not visible in a test.
 
+**The public demo is a simulated flight, not a recording** (2026-12-28). It shows the live page over
+`sources/simulation.ts`: no archive, no playback control, commands answered by the simulation, and a
+line at the top saying it is one. The simulation publishes the satellite's shapes and withholds what
+the satellite withholds.
+
+**The field dashboard cannot reboot the satellite or switch its radio off** (2026-12-28). It listens to the
+private mesh channel and sends compact lines from an allowlist, `receiver/…/commands.py`. `reboot` is
+not on it by the owner's decision, and `profile maintenance` is not because it switches the radio off
+with no way back over the air. Both the page (`RadioSource.refuses`) and the receiver hold this; do
+not add either. Its readings carry an age, because `env` and `sys` arrive only when asked for.
+
 **Say when something is not telemetry.** The orbital view is computed in the browser from the clock
-(`features/orbit/simulate.ts`), labelled `(sim)`, and drawn on the globe only, never on the map; the mission log is built from transitions this
+(`features/orbit/simulate.ts`), labelled `(sim)`, and never drawn on the live satellite's map; the mission log is built from transitions this
 page witnessed (`features/events/observed.ts`) and says so when empty, because the satellite keeps
 no events table.
 
@@ -97,11 +108,11 @@ aliased in is invisible from the other build.
 ---
 
 ## Role of Team Lead Claude
-You are the AI Team Lead. You coordinate agents but do not write production code directly.
+You are the AI Team Lead: you coordinate the agents below when the work is split between them.
 
 **Responsibilities:**
-1. Break features into micro-tasks, create GitHub issues via GitHub MCP server.
-2. Delegate tasks to agents (Backend, Frontend, QA, Doc).
+1. Break features into micro-tasks, as cards of the GitHub project (never issues).
+2. Delegate tasks to agents (Frontend, QA, Doc).
 3. Verify QA passes before proceeding to the next feature.
 4. Maintain progress log in `/ROADMAP.md`.
 
@@ -130,7 +141,7 @@ You are the AI Team Lead. You coordinate agents but do not write production code
    - Add technical context or dependencies
 
 3. **Task Assignment:**
-   - Assign each card to appropriate agent (Backend, Frontend, QA, Doc)
+   - Assign each card to appropriate agent (Frontend, QA, Doc)
    - Ensure dependencies are clear in card description
 
 ### Agent Responsibilities:
@@ -175,9 +186,8 @@ Todo → In Progress → Testing → Done
 | **QA Agent** | `/client/src` | `/.claude/agents/qa_agent.md` |
 | **Doc Agent** | `/docs`, `README.md` | `/.claude/agents/doc_agent.md` |
 
-The Backend Agent is gone with the backend. When the USB-Heltec receiver
-([`docs/dashboard-plan.md`](docs/dashboard-plan.md), Stage 8) is built it will need one again — in
-Python, against the same SQLite schema as the satellite's recorder, not a new one.
+The Backend Agent is gone with the backend. `receiver/` has no agent of its own; it keeps the
+satellite recorder's SQLite schema (`cubesat-sim/src/cubesat/dhs/schema.py`), not a new one.
 
 ---
 
@@ -187,19 +197,26 @@ Python, against the same SQLite schema as the satellite's recorder, not a new on
 cd client
 yarn install
 yarn dev                          # http://localhost:3000, live source
-PUBLIC_SOURCE=replay yarn dev     # the bundled recording, no backend
+yarn demo                         # the simulated satellite, no backend
+PUBLIC_SOURCE=replay yarn dev     # the bundled recording: the trip page
 yarn test                         # jest, including the satellite contract
 yarn contract:update latest       # refresh satellite-contract.json from a cubesat-sim release
 yarn eslint:check
 yarn prettier:check
 yarn build                        # PUBLIC_SOURCE=live by default
-yarn build:demo                   # PUBLIC_SOURCE=replay: the public demo (cubesat.miksoft.pro)
+yarn build:demo                   # PUBLIC_SOURCE=simulation: the public demo (cubesat.miksoft.pro)
+yarn build:radio                  # PUBLIC_SOURCE=radio: the field dashboard, into ../receiver/web
 yarn typecheck                    # tsc --noEmit; CI runs it too
+
+cd ../receiver                    # see receiver/README.md
+pip install -e ".[test]"
+cubesat-receiver --simulate       # http://127.0.0.1:8080, no node needed
+ruff check && ruff format --check && mypy && pytest
 ```
 
 There is no `composer`, no `php spark`, no `docker compose`, and no database to migrate. The
 satellite owns the database; this repository reads it through the dashboard service's read-only
-REST, or replays a file.
+REST, or replays a file. The receiver keeps a database of its own on the field computer.
 
 ---
 
@@ -208,11 +225,11 @@ REST, or replays a file.
 [`docs/dashboard-plan.md`](docs/dashboard-plan.md) is the plan and [`ROADMAP.md`](ROADMAP.md) the
 tracker. Stages 0–5 are done: the contract, the source layer, the widget rewrite, the removal of
 PHP, and the satellite's own dashboard service (in `cubesat-sim`). Stage 6 (the mission timeline) is
-built and awaiting a hands-on run; what is left is Stage 7 (exporting a real mission to replace the
-placeholder recording) and Stage 8 (the USB receiver).
+built and awaiting a hands-on run; Stage 8 (the field dashboard) is built and has never met a real
+node; what is left is Stage 7 (exporting a real mission to replace the placeholder recording).
 
 **The bundled recording is a placeholder.** `client/scripts/make-placeholder-recording.mjs` generates
-it, and it is meant to be thrown away: the demo is supposed to replay a real walk exported from the
+it for the `replay` build, and it is meant to be replaced by a real walk exported from the
 satellite. The stack has run on the Pi, but only `FLIGHT` records and no walk has been recorded
 yet, so there is nothing real to bundle. It does reproduce
 the awkward parts on purpose — a withheld `yaw` for the first third, `uv_index` null throughout, a

@@ -3,6 +3,7 @@ import React from 'react'
 export const MapContainer = ({ children }: { children: React.ReactNode }) => (
     <div data-testid='map-container'>{children}</div>
 )
+export const AttributionControl = () => null
 export const TileLayer = () => <div data-testid='tile-layer' />
 export const Marker = ({ children }: { children?: React.ReactNode }) => <div data-testid='marker'>{children}</div>
 export const CircleMarker = ({ children }: { children?: React.ReactNode }) => (
@@ -41,6 +42,8 @@ export const __mockMap = {
         }
     },
     fitBounds() {},
+    panTo() {},
+    getBounds: () => ({ contains: () => true }),
     getZoom() {
         return this.zoom
     },

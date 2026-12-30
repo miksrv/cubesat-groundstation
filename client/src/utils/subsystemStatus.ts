@@ -43,12 +43,6 @@ export interface SubsystemStatus {
     detail: string
 }
 
-/** Worse-of comparator: FAIL > WARN > OK > OFF > UNKNOWN. */
-export const worse = (a: StatusLevel, b: StatusLevel): StatusLevel => {
-    const rank: Record<StatusLevel, number> = { UNKNOWN: 0, OFF: 1, OK: 2, WARN: 3, FAIL: 4 }
-    return rank[a] >= rank[b] ? a : b
-}
-
 /**
  * The satellite's own descent thresholds, and **they are volts** — the same two
  * numbers, spelled the same way, as `obc/power_policy.py` → `SAFE_VOLTS` and
@@ -188,8 +182,8 @@ export const getPayloadStatus = (live: LiveState): SubsystemStatus => {
     // `present` is the result of a real transaction with the device — which is
     // exactly what makes it worth checking, and what a heartbeat cannot say.
     const dead = [
-        payload.sensor && !payload.sensor.present ? 'sensor' : null,
-        payload.camera && !payload.camera.present ? 'camera' : null
+        payload.sensor?.present === false ? 'sensor' : null,
+        payload.camera?.present === false ? 'camera' : null
     ].filter(Boolean)
     if (payload.storage?.blocked) {
         return {
