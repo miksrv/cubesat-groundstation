@@ -81,7 +81,7 @@ a layout changes, look at it on the page, because the empty space is not visible
 line at the top saying it is one. The simulation publishes the satellite's shapes and withholds what
 the satellite withholds.
 
-**The field dashboard cannot restart the satellite or silence it** (2026-12-28). It listens to the
+**The field dashboard cannot reboot the satellite or switch its radio off** (2026-12-28). It listens to the
 private mesh channel and sends compact lines from an allowlist, `receiver/…/commands.py`. `reboot` is
 not on it by the owner's decision, and `profile maintenance` is not because it switches the radio off
 with no way back over the air. Both the page (`RadioSource.refuses`) and the receiver hold this; do

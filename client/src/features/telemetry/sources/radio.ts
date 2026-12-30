@@ -79,6 +79,7 @@ const EMPTY_FIELD: FieldStatus = {
     link: { connected: false, node: null, channel: null, error: null, simulated: false },
     heard: null,
     down: false,
+    beaconOff: false,
     missionId: null,
     system: null,
     network: null
@@ -323,6 +324,7 @@ export class RadioSource implements TelemetrySource {
         this.setField({
             heard: decodeHeard(record(raw.heard)),
             down: raw.down === true,
+            beaconOff: raw.beacon_off === true,
             missionId: num(raw.mission_id),
             system: decodeSystem(record(raw.system)),
             network: decodeNetwork(raw.network)

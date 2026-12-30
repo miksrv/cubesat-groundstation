@@ -37,6 +37,9 @@ export const linkVerdict = (field: FieldStatus, obc: ObcStatus | null, now: numb
     if (field.down) {
         return { level: 'OFF', label: 'SWITCHED OFF', next: 'none: it announced a shutdown' }
     }
+    if (field.beaconOff) {
+        return { level: 'UNKNOWN', label: 'ON REQUEST', next: 'turned off by command' }
+    }
     // GROUND answers and does not volunteer, so its silence means nothing.
     const interval = obc?.profile === 'FLIGHT' ? BEACON_SEC[obc.status] : undefined
     if (interval == null) {

@@ -54,8 +54,8 @@ even if the page is bypassed.
 
 A question is answered within about a minute: the satellite wakes to listen every 30 seconds in
 `NOMINAL` and every 60 in `LOW_POWER` and `SAFE`. Any other command is acknowledged one wake later, so
-in `SAFE` that takes up to two minutes. A photograph stays on the satellite; the reply says only its size and
-number.
+in `SAFE` that takes up to two minutes. `restart comms` gets no answer, because COMMS is what answers. A
+photograph stays on the satellite; the reply says only its size and number.
 
 ## What it does not do
 

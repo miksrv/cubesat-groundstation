@@ -50,7 +50,7 @@ describe('RadioSource', () => {
         expect(state.eps?.batteryPercent).toBeNull()
         expect(state.payload).toBeNull()
         const field = fields[fields.length - 1]
-        expect(field).toMatchObject({ missionId: 8, down: false, system: null, network: null })
+        expect(field).toMatchObject({ missionId: 8, down: false, beaconOff: false, system: null, network: null })
         expect(field.heard).toStrictEqual({ at: 5, snr: 6.5, rssi: null, hops: 0 })
     })
 

@@ -916,6 +916,8 @@ export interface FieldStatus {
     heard: { at: number; snr: number | null; rssi: number | null; hops: number | null } | null
     /** The satellite said it was switching itself off, and nothing since. */
     down: boolean
+    /** It confirmed `beacon off`, so it speaks only when asked. */
+    beaconOff: boolean
     missionId: number | null
     system: FieldSystem | null
     network: HostNetwork | null

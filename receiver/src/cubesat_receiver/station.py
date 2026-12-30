@@ -23,9 +23,10 @@ logger = logging.getLogger(__name__)
 
 Event = tuple[str, dict[str, Any]]
 
-#: How long an answer is still matched to its command. The satellite answers one
-#: command each time COMMS wakes, every 60 s in SAFE.
-ANSWER_WITHIN_SEC = 600.0
+#: How long an answer is still matched to its command, which is also how long the
+#: page waits for it. In SAFE one takes up to two minutes; a later one belongs to
+#: a newer command with the same word.
+ANSWER_WITHIN_SEC = 180.0
 BACKLOG = 100
 #: Lines the state is rebuilt from after a restart.
 REPLAYED = 5000
@@ -53,6 +54,8 @@ class Station:
         self._listeners: set[queue.Queue[Event]] = set()
         self._pending: deque[Pending] = deque()
         self._requests = 0
+        #: The satellite confirmed `beacon off`, so its silence means nothing.
+        self._beacon_off = False
         self._state = beacon.State()
         self._heard: dict[str, Any] | None = None
         self.link_status = LinkStatus(error="The receiver is opening the Meshtastic node")
@@ -72,7 +75,7 @@ class Station:
     # -- the page ------------------------------------------------------------
 
     def state(self) -> dict[str, Any]:
-        return {**self._state.blocks, "heard": self._heard}
+        return {**self._state.blocks, "heard": self._heard, "beacon_off": self._beacon_off}
 
     def telemetry(self, limit: int) -> list[dict[str, Any]]:
         return self._store.telemetry(limit)
@@ -140,6 +143,10 @@ class Station:
                     self._pending.remove(pending)
                 raise failure
             self._publish("command", {"timestamp": now, "line": line, "request_id": request_id})
+            if line == "restart comms":
+                # COMMS is what answers, and the restart takes its answer with it.
+                self._pending.remove(pending)
+                self._result(pending, "accepted", "sent; COMMS restarts, so no answer comes", now)
         return request_id
 
     def _settle(self, fields: dict[str, str], at: float) -> None:
@@ -152,7 +159,9 @@ class Station:
         matches = [p for p in self._pending if verb in (p.verb, "?")]
         if not matches:
             return
-        match = matches[0]
+        # `re=` names the word alone, so of two profiles the answer's own decides.
+        shown = [p for p in matches if p.line == f"profile {fields.get('pr', '').lower()}"]
+        match = (shown or matches)[0]
         if verb in commands.QUERIES:
             # The satellite answers only the newest of several questions, so the
             # ones before it are over. One asked after it is still to come.
@@ -166,7 +175,10 @@ class Station:
                     self._pending.remove(older)
                     self._result(older, "failed", "replaced by a newer question", at)
         self._pending.remove(match)
-        self._result(match, *commands.outcome(match.line, fields), at)
+        status, message = commands.outcome(match.line, fields)
+        if match.verb == "beacon" and status in ("done", "accepted"):
+            self._beacon_off = match.line == "beacon off"
+        self._result(match, status, message, at)
 
     def _result(self, pending: Pending, status: str, message: str, at: float) -> None:
         self._publish(
@@ -208,13 +220,17 @@ class Station:
             self._record(event, fields)
             if fields is not None:
                 self._remember(fields, event)
-                self._publish("state", self.state())
                 self._settle(fields, message.at)
+                self._publish("state", self.state())
 
     def _record(self, event: dict[str, Any], fields: dict[str, str] | None = None) -> None:
         self._publish("radio", {**event, "id": self._store.add_radio(event, fields)})
 
     def _remember(self, fields: dict[str, str], event: dict[str, Any]) -> None:
+        before = self._state.blocks.get("obc", {}).get("profile")
+        if "re" not in fields or fields.get("pr", before) != before:
+            # A scheduled beacon, or a profile, which starts with its own setting.
+            self._beacon_off = False
         self._state.apply(fields, event["timestamp"])
         self._heard = {
             "at": event["timestamp"],

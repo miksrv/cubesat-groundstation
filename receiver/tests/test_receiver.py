@@ -196,6 +196,42 @@ def test_an_answer_leaves_the_question_asked_after_it_open() -> None:
     assert [(r["command"], r["status"]) for r in bench.drain("result")] == [("env", "done")]
 
 
+def test_an_answer_goes_to_the_command_it_describes() -> None:
+    bench = Bench()
+    bench.station.command("profile flight")
+    bench.station.command("profile ground")
+    bench.hear("CSAT t={t} st=STANDBY re=profile pr=GROUND")
+    assert [(r["command"], r["status"]) for r in bench.drain("result")] == [
+        ("profile ground", "done")
+    ]
+    bench.station.command("restart adcs")
+    bench.now += 200
+    bench.station.command("restart dhs")
+    bench.hear("CSAT t={t} st=STANDBY re=restart pr=GROUND")
+    assert [r["command"] for r in bench.drain("result")] == ["restart dhs"]
+
+
+def test_restarting_comms_waits_for_no_answer() -> None:
+    bench = Bench()
+    bench.station.command("restart comms")
+    assert [r["status"] for r in bench.drain("result")] == ["accepted"]
+    bench.station.command("restart dhs")
+    bench.hear("CSAT t={t} st=NOMINAL re=restart pr=FLIGHT")
+    assert [r["command"] for r in bench.drain("result")] == ["restart dhs"]
+
+
+def test_a_beacon_turned_off_is_remembered_until_the_next_one() -> None:
+    bench = Bench()
+    bench.hear(FLIGHT)
+    bench.station.command("beacon off")
+    bench.hear("CSAT t={t} st=NOMINAL re=beacon pr=FLIGHT")
+    assert bench.drain("state")[-1]["beacon_off"] is True
+    bench.hear("CSAT t={t} st=NOMINAL re=ping pr=FLIGHT")
+    assert bench.station.state()["beacon_off"] is True
+    bench.hear(FLIGHT)
+    assert bench.station.state()["beacon_off"] is False
+
+
 def test_a_failed_send_is_recorded_as_one() -> None:
     bench = Bench()
     bench.link.broken = True

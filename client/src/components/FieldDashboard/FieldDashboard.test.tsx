@@ -20,6 +20,7 @@ const FIELD: FieldStatus = {
     link: { connected: true, node: '!1', channel: 'CubeSat', error: null, simulated: false },
     heard: { at: 1000, snr: 6.5, rssi: -80, hops: 0 },
     down: false,
+    beaconOff: false,
     missionId: 8,
     system: null,
     network: null
@@ -35,6 +36,7 @@ describe('linkVerdict', () => {
 
     it('does not call it silence where no beacon is due', () => {
         expect(linkVerdict(FIELD, obc('NOMINAL', 'GROUND'), 9000).level).toBe('UNKNOWN')
+        expect(linkVerdict({ ...FIELD, beaconOff: true }, obc('NOMINAL'), 9000).level).toBe('UNKNOWN')
         expect(linkVerdict({ ...FIELD, down: true }, obc('CRITICAL'), 9000).level).toBe('OFF')
         expect(linkVerdict({ ...FIELD, heard: null }, null, 9000).level).toBe('UNKNOWN')
     })
