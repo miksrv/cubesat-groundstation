@@ -179,11 +179,10 @@ const SEVERITY_BY_LEVEL: Record<StatusLevel, EventSeverity> = {
 }
 
 /**
- * Subsystem health transitions, judged by the same rules the Subsystem Status
- * widget renders — one verdict, wherever it is shown.
+ * Subsystem health transitions, judged by the same rules the status
+ * bar renders — one verdict, wherever it is shown.
  *
- * Only transitions that touch WARN or FAIL make the log: the panel is called
- * Recent Alerts, and six green "OK" lines on every page load would bury the
+ * Only transitions that touch WARN or FAIL make the log: six green "OK" lines on every page load would bury the
  * one line that matters. OBC is skipped here because its degradations *are*
  * mission states, and the state transition above already logs them.
  */
@@ -230,7 +229,7 @@ const subsystemTimestamp = (key: SubsystemKey, next: LiveState): number => {
 /**
  * The alert hiding in the radio stream: a transmission that never left the
  * radio. The Radio Link Log paints that row red, and a red row that scrolls
- * out of a bounded table without a trace in Recent Alerts is a fault the
+ * out of a bounded table without a trace in Mission Events is a fault the
  * operator can miss by looking away. Everything else in the stream is routine
  * traffic — received commands already surface as "uplink received".
  */

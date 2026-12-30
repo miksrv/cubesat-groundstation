@@ -18,7 +18,7 @@ import { useEffect, useState } from 'react'
  * `insecure` and the map says why it is showing Orenburg rather than guessing.
  */
 
-export type LocationStatus =
+type LocationStatus =
     /** Not asked: the source is a recording, or the hook is disabled. */
     | 'off'
     /** Asked, no answer yet. */

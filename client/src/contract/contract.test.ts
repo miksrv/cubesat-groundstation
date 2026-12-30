@@ -98,8 +98,7 @@ const IGNORED: Record<string, string> = {
     'host_status:boot': 'Evidence for OBC’s resume decision; obc_status.boot is the verdict, and neither is shown yet.',
     'host_status:previous': 'As above: the last profile before this boot, evidence rather than state.',
     'obc_status:boot': 'How this run began (resumed or not, and why). Not shown yet.',
-    'obc_status:mission_start_reason':
-        'command or resume. The archive shows it from missions.start_reason once a mission is listed.',
+    'obc_status:mission_start_reason': 'command or resume. Not shown yet; see mission:start_reason.',
     'payload_photo:status': 'A frame is told by `kind`; `status` is what decodePhotoRefusal branches on.',
     'payload_photo:request_id': 'This page does not correlate photographs with its own requests: it shows the newest.',
     'payload_photo:overlay.file': 'The same as the frame’s own `file`.',

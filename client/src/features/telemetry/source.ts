@@ -1,11 +1,10 @@
 /**
  * One interface, several places the numbers can come from.
  *
- * The four things this dashboard has to be are the same picture with different
- * plumbing behind it: live on the satellite, replaying a mission out of the
- * satellite's archive, replaying one out of a file with no backend at all, and
- * — later — reading a Meshtastic receiver on a laptop's USB port. The widgets
- * must not be able to tell which.
+ * The things this dashboard has to be are the same picture with different
+ * plumbing behind it: live on the satellite, replaying a mission out of its
+ * archive, a simulated flight with no backend at all, and the radio through a
+ * receiver on a field computer. The widgets must not be able to tell which.
  *
  * So the interface is **domain-level**. "Give me the live state", "list the
  * missions", "load this one". Never "GET this path" or "subscribe to that
@@ -21,18 +20,20 @@ import type {
     Command,
     CommandEcho,
     CommandResult,
+    FieldStatus,
     LiveState,
     MissionDetail,
     MissionSummary,
     Photo,
     PhotoFile,
     PhotoRefusal,
+    QueryName,
     RadioEvent,
     TelemetryRecord,
     TelemetrySnapshot
 } from './types'
 
-export type SourceKind = 'live' | 'replay'
+export type SourceKind = 'live' | 'replay' | 'simulation' | 'radio'
 
 /**
  * The state of the transport itself — not of the satellite. `connecting` is
@@ -59,7 +60,7 @@ export interface SourceCapabilities {
     deleteMissions: boolean
     /** Whether photographs arrive. */
     photos: boolean
-    /** Whether radio traffic arrives — false on a replay, so the radio table
+    /** Whether radio traffic arrives — false on a source with none, so the radio table
      *  is not rendered as a widget that can only ever be empty. */
     radio: boolean
     /** Where the satellite's live camera video is served (MJPEG, for an
@@ -72,6 +73,10 @@ export interface SourceCapabilities {
      *  re-read on the satellite's cadence would lag the widgets beside it by
      *  ten rows. */
     historyRefreshMs?: number
+    /** How long the satellite may take to answer a command, in ms, where it
+     *  answers once and slowly: over the radio. Absent means the bus, where
+     *  every handler answers at once and an `accepted` is followed by an outcome. */
+    answerWaitMs?: number
 }
 
 export interface TelemetrySource {
@@ -220,6 +225,24 @@ export interface TelemetrySource {
      *  is false, and when the satellite is not reachable right now — a command
      *  is never queued to go out later, when it may no longer be wanted. */
     send(command: Command): Promise<void>
+
+    /**
+     * Put a question to the satellite itself, over the radio. Present only
+     * where the page does not already hold the answer; elsewhere the console
+     * answers from what the satellite publishes.
+     */
+    ask?(query: QueryName): Promise<void>
+
+    /**
+     * Why this source will not send a command, or null when it will. Absent
+     * means it sends the whole vocabulary. The page offers no button and no
+     * help line for a command that would be refused.
+     */
+    refuses?(command: Command): string | null
+
+    /** What only a radio link has: when the satellite was last heard, how
+     *  well, and the ground's own node. Present on the field source alone. */
+    subscribeField?(listener: (status: FieldStatus) => void): () => void
 
     /** Release the transport. */
     close(): void

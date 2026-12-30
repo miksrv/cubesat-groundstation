@@ -30,6 +30,7 @@ import { compatibility, CONTRACT_VERSION } from '../../../contract'
 import { postNotice } from '../../console/notices'
 import {
     decodeAdcs,
+    decodeAttitudeRow,
     decodeCommandResult,
     decodeComms,
     decodeDeleteResult,
@@ -45,7 +46,6 @@ import {
     decodeScience,
     decodeSnapshot,
     decodeTelemetry,
-    num,
     str
 } from '../decode'
 import type { AttitudeUpdate, ConnectionState, SourceCapabilities, TelemetrySource } from '../source'
@@ -106,7 +106,7 @@ const SUBSCRIBED = Object.values(TOPICS)
 
 /** A fresh `request_id` for a command this page sends: short, and inside
  *  {@link REQUEST_ID}. */
-export const newRequestId = (): string => `ui-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
+const newRequestId = (): string => `ui-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 
 /** How long a `delete_mission` waits for `dhs_status` to answer it. Generous
  *  against a busy satellite on an access point, and short enough that a recorder
@@ -283,19 +283,7 @@ export class LiveSource implements TelemetrySource {
                 const decoded = decodeRadioLogRow(row as Record<string, unknown>)
                 return decoded ? [decoded] : []
             }),
-            attitude: ((body.attitude ?? []) as unknown[]).map((row) => {
-                const sample = row as Record<string, unknown>
-                return {
-                    t: num(sample.t) ?? 0,
-                    quaternion: {
-                        w: num(sample.quat_w),
-                        x: num(sample.quat_x),
-                        y: num(sample.quat_y),
-                        z: num(sample.quat_z)
-                    },
-                    gyro: { x: num(sample.gyro_x), y: num(sample.gyro_y), z: num(sample.gyro_z) }
-                }
-            })
+            attitude: ((body.attitude ?? []) as Array<Record<string, unknown>>).map(decodeAttitudeRow)
         }
     }
 

@@ -15,6 +15,7 @@
 
 import type {
     AdcsStatus,
+    AttitudeSample,
     CalibStatus,
     CommandResult,
     CommandResultStatus,
@@ -22,6 +23,7 @@ import type {
     DhsStatus,
     EpsStatus,
     GnssFix,
+    HostNetwork,
     HostStatus,
     MissionDeleteResult,
     MissionSummary,
@@ -97,14 +99,14 @@ export const profile = (value: unknown): string | null => {
 }
 
 /**
- * A mission-state name, verbatim — deliberately the opposite treatment from
+ * A mission-state name, verbatim — the same treatment as
  * {@link profile}. The state machine lives on the satellite and it is the
  * authority on its own vocabulary; a build that validated the name would
  * freeze on the previous state the day the satellite grows a new one. The
  * classifiers judge an unrecognized name UNKNOWN (see `MISSION_STATES`), but
  * the page still shows what the satellite actually said.
  */
-export const missionState = (value: unknown): string | null => {
+const missionState = (value: unknown): string | null => {
     const state = str(value)
     return state !== '' ? state : null
 }
@@ -192,12 +194,12 @@ export const decodePayload = (raw: Raw): PayloadStatus => {
         sensor: raw.sensor
             ? {
                   device: str(sensor.device),
-                  present: sensor.present === true,
+                  present: bool(sensor.present),
                   readings: num(sensor.readings),
                   lastRead: num(sensor.last_read)
               }
             : null,
-        camera: raw.camera ? { device: str(camera.device), present: camera.present === true } : null,
+        camera: raw.camera ? { device: str(camera.device), present: bool(camera.present) } : null,
         storage: raw.storage
             ? {
                   freeMb: num(storage.free_mb),
@@ -351,25 +353,30 @@ export const decodeSnapshot = (raw: Raw): TelemetrySnapshot => {
 
 const NETWORK_MODES: NetworkMode[] = ['client', 'ap', 'off', 'unknown']
 
+export const decodeNetwork = (value: unknown): HostNetwork | null => {
+    if (typeof value !== 'object' || value == null) {
+        return null
+    }
+    const network = value as Raw
+    const mode = str(network.mode) as NetworkMode
+    return {
+        mode: NETWORK_MODES.includes(mode) ? mode : 'unknown',
+        ssid: str(network.ssid),
+        clients: num(network.clients),
+        // Absent on a satellite older than the fallback access point,
+        // which never raised one: only an explicit true says it did.
+        fallback: network.fallback === true,
+        address: str(network.address)
+    }
+}
+
 export const decodeHost = (raw: Raw): HostStatus => {
-    const network = asRecord(raw.network)
     const units = asRecord(raw.units)
-    const mode = str(network.mode)
     return {
         timestamp: num(raw.timestamp) ?? 0,
         profile: profile(raw.profile),
         profileRequested: str(raw.profile_requested),
-        network: raw.network
-            ? {
-                  mode: NETWORK_MODES.includes(mode as NetworkMode) ? (mode as NetworkMode) : 'unknown',
-                  ssid: str(network.ssid),
-                  clients: num(network.clients),
-                  // Absent on a satellite older than the fallback access point,
-                  // which never raised one: only an explicit true says it did.
-                  fallback: network.fallback === true,
-                  address: str(network.address)
-              }
-            : null,
+        network: decodeNetwork(raw.network),
         units: Object.fromEntries(Object.entries(units).map(([unit, state]) => [unit, str(state) ?? 'unknown'])),
         governor: str(raw.governor),
         errors: Array.isArray(raw.errors) ? raw.errors.filter((e): e is string => typeof e === 'string') : [],
@@ -472,7 +479,6 @@ export const decodeCommandResult = (raw: Raw): CommandResult | null => {
 
 // ── the archive ─────────────────────────────────────────────────────────────
 
-/** One row of `telemetry`, as the dashboard's REST hands it over. */
 /** JSON text stored in a column, or null when it does not parse. One malformed
  *  `calib_status` must cost that row its calibration, not the whole fetch. */
 const parseJson = (text: string): unknown => {
@@ -483,6 +489,7 @@ const parseJson = (text: string): unknown => {
     }
 }
 
+/** One row of `telemetry`, as the dashboard's REST hands it over. */
 export const decodeTelemetry = (raw: Raw): TelemetryRecord => ({
     id: num(raw.id) ?? 0,
     timestamp: str(raw.timestamp) ?? '',
@@ -578,4 +585,11 @@ export const decodeMission = (raw: Raw): MissionSummary => ({
     distanceM: num(raw.distance_m),
     notes: str(raw.notes),
     purgedAt: str(raw.purged_at)
+})
+
+/** One row of `attitude`: the same track at the rate it was measured. */
+export const decodeAttitudeRow = (row: Raw): AttitudeSample => ({
+    t: num(row.t) ?? 0,
+    quaternion: { w: num(row.quat_w), x: num(row.quat_x), y: num(row.quat_y), z: num(row.quat_z) },
+    gyro: { x: num(row.gyro_x), y: num(row.gyro_y), z: num(row.gyro_z) }
 })

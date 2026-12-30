@@ -3,7 +3,7 @@
  *
  * One instance for the whole page, created on first use. Every widget below
  * goes through `useLiveState`, and none of them can tell whether it is talking
- * to a satellite or to a recording — which is the property the whole
+ * to a satellite, a simulation or a recording — which is the property the whole
  * data-source layer exists to hold.
  */
 
@@ -11,7 +11,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import type { AttitudeUpdate, ConnectionState, TelemetrySource } from './source'
 import { createSource } from './sources'
-import type { CameraShot, LiveState, Photo, PhotoFile, RadioEvent } from './types'
+import type { CameraShot, FieldStatus, LiveState, Photo, PhotoFile, RadioEvent } from './types'
 import { EMPTY_LIVE_STATE } from './types'
 
 let singleton: TelemetrySource | null = null
@@ -32,6 +32,13 @@ export const useLiveState = (): LiveState => {
     const [state, setState] = useState<LiveState>(EMPTY_LIVE_STATE)
     useEffect(() => getSource().subscribe(setState), [])
     return state
+}
+
+/** The radio link's own facts. Null on a source that is not a radio link. */
+export const useField = (): FieldStatus | null => {
+    const [status, setStatus] = useState<FieldStatus | null>(null)
+    useEffect(() => getSource().subscribeField?.(setStatus), [])
+    return status
 }
 
 /** The transport's own state. `connecting` only until the subscription's
@@ -98,7 +105,7 @@ export const useRadioLog = (limit = 100): RadioEvent[] => {
 }
 
 /** The most recent photograph, or null. */
-export const useLatestPhoto = (): Photo | null => {
+const useLatestPhoto = (): Photo | null => {
     const [photo, setPhoto] = useState<Photo | null>(null)
     useEffect(() => getSource().subscribePhotos(setPhoto), [])
     return photo

@@ -1,11 +1,11 @@
 /**
  * The live half of the build-time swap. See `index.ts`.
  *
- * This module and `active.replay.ts` are interchangeable: the bundler aliases
- * `#active-source` to exactly one of them, so the other is never reached and
+ * The `active.*.ts` modules are interchangeable: the bundler aliases
+ * `#active-source` to exactly one of them, so the others are never reached and
  * never bundled. That is what keeps the MQTT client out of the static demo and
- * the recording out of the satellite's build — a runtime `if` cannot, because
- * both branches would still have to be shipped.
+ * the simulation out of the satellite's build; a runtime `if` cannot, because
+ * every branch would still have to be shipped.
  */
 
 import type { TelemetrySource } from '../source'

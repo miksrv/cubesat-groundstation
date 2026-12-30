@@ -72,9 +72,9 @@ export const MISSION_STATES: readonly MissionState[] = [
     'CRITICAL'
 ]
 
-export type Persistence = 'none' | 'mission_db'
+type Persistence = 'none' | 'mission_db'
 
-export type EndReason = 'profile_change' | 'shutdown' | 'battery_critical' | 'interrupted'
+type EndReason = 'profile_change' | 'shutdown' | 'battery_critical' | 'interrupted'
 
 export type NetworkMode = 'client' | 'ap' | 'off' | 'unknown'
 
@@ -475,8 +475,8 @@ export interface PayloadStatus {
     timestamp: number
     /** `present` is the result of a real transaction with the device — which is
      *  what distinguishes "the sensor answered" from "the process started". */
-    sensor: { device: string | null; present: boolean; readings: number | null; lastRead: number | null } | null
-    camera: { device: string | null; present: boolean } | null
+    sensor: { device: string | null; present: boolean | null; readings: number | null; lastRead: number | null } | null
+    camera: { device: string | null; present: boolean | null } | null
     /** Why the satellite may have stopped taking photographs. */
     storage: { freeMb: number | null; minFreeMb: number | null; blocked: boolean } | null
     /** The mission's own photography: a frame every `photos.mission_interval_sec`
@@ -610,8 +610,8 @@ export interface CommsStatus {
  */
 export interface TelemetrySnapshot {
     timestamp: number
-    /** Whatever the asking client sent, echoed back — always null for asks
-     *  from this UI, which never sets one; see {@link Command.requestId}. */
+    /** Whatever the asking client sent, echoed back; see
+     *  {@link Command.requestId}. */
     requestId: string | null
     /** Verbatim, like {@link ObcStatus.status}. */
     obcState: string | null
@@ -731,15 +731,14 @@ export type Photo =
  */
 export interface PhotoRefusal {
     timestamp: number
-    /** Echoed from the refused command — null for this UI's own asks; see
-     *  {@link Command.requestId}. */
+    /** Echoed from the refused command — see {@link Command.requestId}. */
     requestId: string | null
     /** The satellite's own sentence, with the numbers in it — which state
      *  refused, how many megabytes are left. */
     reason: string | null
     /**
      * The same no in one word: `state`, `nospace` or `camera`, from
-     * `payload/camera.py`. Added by the satellite on 2026-09-03 because the
+     * `common/topics.py`. Added by the satellite on 2026-09-03 because the
      * sentence cannot cross the radio — a beacon field may not contain a
      * space, so `!photo`'s ack carries this code as `err=nospace` while this
      * page carries the sentence. Shown beside it because it is the
@@ -764,7 +763,7 @@ export interface PhotoFile {
 /**
  * What the camera widget actually renders: one image with its provenance,
  * already resolved from whichever channel it came by. `photo` carried its
- * pixels over the bus; `timelapse` and `archive` are fetched from the
+ * pixels over the bus; `mission_frame` is fetched from the
  * mission's directory — which is why an unfiled frame (no mission open)
  * cannot become a shot at all.
  */
@@ -830,9 +829,10 @@ export interface CommandResult {
 // ── commands ────────────────────────────────────────────────────────────────
 
 /**
- * One vocabulary, whatever the channel. These are exactly the commands the
- * radio carries, published onto the same `cubesat/command` topic a laptop or an
- * uplink relayed by COMMS uses — nothing downstream knows which it was.
+ * One vocabulary, whatever the channel. Published onto the same
+ * `cubesat/command` topic a laptop or an uplink relayed by COMMS uses — nothing
+ * downstream knows which it was. The radio carries all of them but
+ * `get_telemetry` and `delete_mission`, which have no compact spelling.
  *
  * There is deliberately no `poweroff`: `CRITICAL` is the only thing permitted
  * to power the host down, and it decides that from the battery.
@@ -885,4 +885,38 @@ export interface Command {
      * as though it were its own.
      */
     requestId?: string
+}
+
+/** The questions COMMS answers over the radio, by the words it takes. */
+export type QueryName = 'ping' | 'pos' | 'sys' | 'env' | 'mission'
+
+/** The host's own numbers as `sys` last answered them. */
+interface FieldSystem {
+    timestamp: number
+    cpuPercent: number | null
+    ramPercent: number | null
+    diskPercent: number | null
+    uptimeSeconds: number | null
+    cpuTemperature: number | null
+}
+
+/**
+ * The radio link as the field dashboard's receiver sees it. Two ends, kept
+ * apart: `link` is this computer's Meshtastic node, `heard` is the satellite.
+ */
+export interface FieldStatus {
+    link: {
+        connected: boolean
+        node: string | null
+        channel: string | null
+        error: string | null
+        simulated: boolean
+    }
+    /** The last satellite line received, by this computer's clock. */
+    heard: { at: number; snr: number | null; rssi: number | null; hops: number | null } | null
+    /** The satellite said it was switching itself off, and nothing since. */
+    down: boolean
+    missionId: number | null
+    system: FieldSystem | null
+    network: HostNetwork | null
 }

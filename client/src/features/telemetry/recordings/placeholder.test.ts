@@ -14,7 +14,7 @@ import raw from './placeholder.json'
  * *detectable*, and this one's was. `yaw` was the counter-clockwise turn angle
  * written out verbatim, where a BNO055's `EUL_HEADING` is a clockwise compass
  * bearing; folding the two gave twice the turn angle instead of a constant, 180°
- * of scatter, and the demo's compass ring correctly refused to letter itself.
+ * of scatter, and the compass ring correctly refused to letter itself.
  *
  * A generated fixture cannot prove anything about the hardware. It can be made
  * to stop contradicting the hardware's documented conventions, and that is what
@@ -68,7 +68,7 @@ describe('the bundled placeholder recording', () => {
         }
     })
 
-    it('publishes a heading the quaternion agrees with, so the demo can find north', () => {
+    it('publishes a heading the quaternion agrees with, so the scene can find north', () => {
         const estimator = new NorthEstimator()
         let fix = estimator.update(null, null, 1)
 
@@ -84,7 +84,7 @@ describe('the bundled placeholder recording', () => {
             //
             // The delta is *wall* seconds, not satellite ones — the estimator
             // forgets on the clock the viewer is watching, and `HeadingProbe`
-            // hands it real elapsed time. At the demo's tenfold compression a row
+            // hands it real elapsed time. At its tenfold compression a row
             // is crossed every 3 s of that, which is what makes the accumulated
             // weight settle above `NORTH_MIN_WEIGHT` instead of below it.
             fix = estimator.update(

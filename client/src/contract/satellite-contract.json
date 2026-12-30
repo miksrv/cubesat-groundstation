@@ -1,6 +1,6 @@
 {
-  "contract_version": "1.3.0",
-  "satellite_version": "0.1.0",
+  "contract_version": "1.4.0",
+  "satellite_version": "0.2.0",
   "topics": {
     "command": {
       "topic": "cubesat/command",
@@ -1261,7 +1261,10 @@
                 "type": "number"
               },
               "request_id": {
-                "type": "string"
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "mission_id": {
                 "type": [
@@ -1772,7 +1775,10 @@
                 "type": "integer"
               },
               "sender": {
-                "type": "string"
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "snr": {
                 "type": [

@@ -11,8 +11,7 @@ import * as THREE from 'three'
  * constant `(1, 0.3, 0.5)` — a subsolar point of 15.0° N, 26.6° W, which is
  * about 13:46 UTC in mid-June, and the globe does not rotate either, so the
  * terminator sat there permanently whatever the clock said. It now comes from
- * `features/orbit/sun.ts` for the instant on display: the wall clock live and in
- * the `yarn demo` replay, the playhead while a mission is being replayed. The
+ * `features/orbit/sun.ts` for the present moment. The
  * uniform is overwritten rather than the material rebuilt, because rebuilding it
  * would recompile the shader every time the clock moved.
  *

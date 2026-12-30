@@ -18,7 +18,7 @@ import type { DatedPhoto } from './useReplayShot'
 
 /** The furthest a row may be from the photograph and still place it. A walk
  *  covers ~40 m in 30 s, so beyond this the pin is a guess. */
-export const MAX_POSITION_GAP_SEC = 30
+const MAX_POSITION_GAP_SEC = 30
 
 export interface PlacedPhoto {
     photo: DatedPhoto

@@ -55,7 +55,7 @@ describe('subsystem alerts', () => {
     })
 
     it('stays quiet between two healthy states', () => {
-        expect(diffStates(mockLiveState, mockLiveState)).toEqual([])
+        expect(diffStates(mockLiveState, mockLiveState)).toStrictEqual([])
     })
 
     it('does not log the first snapshot as if it were a transition', () => {
@@ -65,14 +65,14 @@ describe('subsystem alerts', () => {
             ...mockLiveState,
             adcs: { ...mockAdcs, calibStatus: { sys: 3, gyro: 3, accel: 3, mag: 1 } }
         }
-        expect(messages(diffStates(null, degraded)).filter((line) => line.startsWith('ADCS'))).toEqual([])
+        expect(messages(diffStates(null, degraded)).filter((line) => line.startsWith('ADCS'))).toStrictEqual([])
     })
 
     it('skips OBC: its degradations are mission states, logged as such', () => {
         const safe = { ...mockLiveState, obc: { ...mockObc, status: 'SAFE' as const } }
         const events = diffStates(mockLiveState, safe)
         expect(messages(events)).toContain('mission state NOMINAL -> SAFE')
-        expect(messages(events).filter((line) => line.startsWith('OBC'))).toEqual([])
+        expect(messages(events).filter((line) => line.startsWith('OBC'))).toStrictEqual([])
     })
 })
 

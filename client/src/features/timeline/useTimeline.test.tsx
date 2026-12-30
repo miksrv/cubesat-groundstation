@@ -79,14 +79,14 @@ describe('useTimeline', () => {
         const { result } = renderHook(() => useTimeline())
         expect(result.current.phase).toBe('idle')
         expect(result.current.state).toBeNull()
-        expect(result.current.rows).toEqual([])
+        expect(result.current.rows).toStrictEqual([])
     })
 
     it('opens the picker with the missions the archive lists', async () => {
         const { result } = renderHook(() => useTimeline())
         act(() => result.current.open())
         expect(result.current.phase).toBe('picking')
-        await waitFor(() => expect(result.current.missions).toEqual([mission]))
+        await waitFor(() => expect(result.current.missions).toStrictEqual([mission]))
     })
 
     it('reports an unreachable archive instead of an empty picker', async () => {
@@ -111,7 +111,7 @@ describe('useTimeline', () => {
         const { result } = await readyTimeline()
         // The first row is 5 s in; at the start nothing had been recorded.
         expect(result.current.state).toBeNull()
-        expect(result.current.rows).toEqual([])
+        expect(result.current.rows).toStrictEqual([])
     })
 
     it('advances the playhead with wall time and derives the state from the row it reaches', async () => {
@@ -134,7 +134,7 @@ describe('useTimeline', () => {
     it('grows the chart window with the playhead, newest first', async () => {
         const { result } = await readyTimeline()
         act(() => jest.advanceTimersByTime(66_000))
-        expect(result.current.rows.map((row) => row.battery)).toEqual([78, 79, 80])
+        expect(result.current.rows.map((row) => row.battery)).toStrictEqual([78, 79, 80])
     })
 
     it('writes the interpolated attitude into the ref on the same clock', async () => {
@@ -219,13 +219,13 @@ describe('useTimeline', () => {
         const { result } = await readyTimeline()
         // The playhead opens at the mission's own start, which is before its
         // first row: nothing had been recorded yet, so there is nothing to log.
-        expect(result.current.events).toEqual([])
+        expect(result.current.events).toStrictEqual([])
 
         act(() => result.current.seek(START + 5))
         // The first row produces two lines, exactly as the live log does on the
         // first message it ever sees: the mission opening and the state it was
         // in. Same function, same output — that is the point of reusing it.
-        expect(result.current.events.map((entry) => entry.message)).toEqual([
+        expect(result.current.events.map((entry) => entry.message)).toStrictEqual([
             'mission 8 opened',
             'mission state NOMINAL'
         ])
@@ -253,11 +253,11 @@ describe('useTimeline', () => {
         source.missionRadio = [heard(START + 10, 'early'), heard(START + 50, 'late')]
         const { result } = await readyTimeline()
         act(() => result.current.seek(START + 20))
-        expect(result.current.radio.map((entry) => entry.text)).toEqual(['early'])
+        expect(result.current.radio.map((entry) => entry.text)).toStrictEqual(['early'])
 
         act(() => result.current.seek(START + 60))
         // Newest first: the later line leads.
-        expect(result.current.radio.map((entry) => entry.text)).toEqual(['late', 'early'])
+        expect(result.current.radio.map((entry) => entry.text)).toStrictEqual(['late', 'early'])
     })
 
     it('drops the whole replay on exit, so the live view is not left holding a past', async () => {
@@ -265,9 +265,9 @@ describe('useTimeline', () => {
         act(() => result.current.exit())
         expect(result.current.phase).toBe('idle')
         expect(result.current.state).toBeNull()
-        expect(result.current.rows).toEqual([])
-        expect(result.current.events).toEqual([])
-        expect(result.current.radio).toEqual([])
+        expect(result.current.rows).toStrictEqual([])
+        expect(result.current.events).toStrictEqual([])
+        expect(result.current.radio).toStrictEqual([])
         expect(result.current.attitudeRef.current).toBeNull()
         expect(result.current.speed).toBe(1)
     })
@@ -301,8 +301,8 @@ describe('useTimeline', () => {
             await result.current.remove(mission.id)
         })
 
-        expect(source.deleted).toEqual([mission.id])
-        expect(result.current.missions).toEqual([second])
+        expect(source.deleted).toStrictEqual([mission.id])
+        expect(result.current.missions).toStrictEqual([second])
     })
 
     it('a refused delete leaves the mission listed, and says why', async () => {
@@ -312,7 +312,7 @@ describe('useTimeline', () => {
         await waitFor(() => expect(result.current.missions).toHaveLength(1))
 
         await expect(result.current.remove(mission.id)).rejects.toThrow('not permitted while the access point is up')
-        expect(result.current.missions).toEqual([mission])
+        expect(result.current.missions).toStrictEqual([mission])
     })
 
     it('a delete confirmed after the wait gave up still leaves the listing', async () => {
@@ -323,7 +323,7 @@ describe('useTimeline', () => {
         await waitFor(() => expect(result.current.missions).toHaveLength(2))
 
         act(() => source.emitLateDelete(mission.id))
-        expect(result.current.missions).toEqual([second])
+        expect(result.current.missions).toStrictEqual([second])
     })
 
     it('exit drops everything and returns to live', async () => {
@@ -332,7 +332,7 @@ describe('useTimeline', () => {
         act(() => result.current.exit())
         expect(result.current.phase).toBe('idle')
         expect(result.current.state).toBeNull()
-        expect(result.current.rows).toEqual([])
+        expect(result.current.rows).toStrictEqual([])
         expect(result.current.attitudeRef.current).toBeNull()
         // And the clock is genuinely stopped, not ticking into a dropped state.
         act(() => jest.advanceTimersByTime(10_000))

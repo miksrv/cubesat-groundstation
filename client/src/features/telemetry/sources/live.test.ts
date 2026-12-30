@@ -171,10 +171,10 @@ describe('LiveSource.deleteMission', () => {
             jest.advanceTimersByTime(20_000)
             await expect(caught).resolves.toThrow('outcome is unknown')
             client.deliver(DHS_STATUS, dhsStatus({ ok: true, request_id: requestId, mission_id: 8 }))
-            expect(late).toEqual([8])
+            expect(late).toStrictEqual([8])
             // Matched once: the retained status arriving again is not a second delete.
             client.deliver(DHS_STATUS, dhsStatus({ ok: true, request_id: requestId, mission_id: 8 }))
-            expect(late).toEqual([8])
+            expect(late).toStrictEqual([8])
         } finally {
             jest.useRealTimers()
         }
@@ -203,7 +203,7 @@ describe('LiveSource.send', () => {
         // `profile` arriving minutes after the operator saw it fail.
         client.connected = false
         await expect(source.send({ command: 'safe_mode' })).rejects.toThrow('not connected')
-        expect(client.published).toEqual([])
+        expect(client.published).toStrictEqual([])
     })
 
     it('generates delete request ids the satellite accepts', async () => {
@@ -221,7 +221,7 @@ describe('LiveSource.send', () => {
         await expect(source.send({ command: 'get_telemetry', requestId: 'x'.repeat(65) })).rejects.toThrow(
             'would be dropped'
         )
-        expect(client.published).toEqual([])
+        expect(client.published).toStrictEqual([])
     })
 
     it('publishes at QoS 0, so nothing is replayed after a reconnect', async () => {
@@ -265,7 +265,7 @@ describe('LiveSource, what arrives', () => {
             })
         }))
         const detail = await source.loadMission(3)
-        expect(detail.radio.map((event) => event.sent)).toEqual([false, true])
+        expect(detail.radio.map((event) => event.sent)).toStrictEqual([false, true])
         expect(detail.radio[0].timestamp).toBe(1756018800)
     })
 
@@ -283,7 +283,7 @@ describe('LiveSource, what arrives', () => {
         client.deliver('cubesat/command', { command: 'take_photo', request_id: 'ui-1' })
         client.deliver('cubesat/command', { command: 'take_photo', request_id: 'has space' })
         client.deliver('cubesat/command', { command: 'take_photo' })
-        expect(seen).toEqual(['ui-1', null, null])
+        expect(seen).toStrictEqual(['ui-1', null, null])
     })
 
     it('hands a command result to the console, and skips one it cannot read', () => {
@@ -299,7 +299,7 @@ describe('LiveSource, what arrives', () => {
             message: 'photo a.jpg, 120 KB',
             reason_code: null
         })
-        expect(seen).toEqual([
+        expect(seen).toStrictEqual([
             {
                 at: 5,
                 requestId: 'ui-1',
@@ -316,7 +316,7 @@ describe('LiveSource, what arrives', () => {
         const seen: unknown[] = []
         source.subscribePhotos((photo) => seen.push(photo))
         client.deliverBytes('cubesat/payload/photo', new Uint8Array())
-        expect(seen).toEqual([null])
+        expect(seen).toStrictEqual([null])
     })
 })
 
