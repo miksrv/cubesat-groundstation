@@ -25,18 +25,18 @@ Stages 0–5 are done and gone from this table; what each of them settled is rec
 |---|---|---|---|
 | 6 | The mission timeline: play, scrub, one clock for map and attitude | here | ☐ built, awaiting a hands-on run |
 | 7 | Export a real mission; replace the placeholder recording | both | ☐ next |
-| 8 | The USB Meshtastic receiver | here | ☐ later |
+| 8 | The field dashboard: the USB Meshtastic receiver and its page | here | ☐ built, never run with a real node |
 
 **Stage 6 is implemented and deployed**, and stays unticked until the timeline has been stepped
 through by hand in front of the satellite. It grew on 2026-09-01: the replay keeps the whole widget
-set in place, draws the mission's own events, radio traffic and photographs, disables the two
-widgets that command, and plays at ×1 through ×16. On 2026-09-02 the picker became a modal —
+set in place, draws the mission's own events, radio traffic and photographs, and plays (since
+2026-12-06 on a trip page of its own, without the widgets that command) at ×1 through ×16. On 2026-09-02 the picker became a modal —
 `MissionArchiveDialog` — and gained the second verb: a mission can be erased from the satellite's
 archive, rows, attitude, radio log and photographs together. **Deleting is the satellite's, never
 this page's**: the dashboard's HTTP surface is read-only by construction, so the dialog publishes
 `delete_mission` on `cubesat/command` and DHS, which owns the database, performs it and answers in
-`dhs_status.last_delete`. That is the one command this UI sets a `request_id` on, because that
-answer is retained and somebody else's must not be mistaken for our own. Export and import are not
+`dhs_status.last_delete`. That answer is retained, so it is matched by `request_id`: somebody else's
+must not be mistaken for our own. Export and import are not
 in the dialog and are Stage 7's, for the reason below.
 
 **Stage 7 needs two things from the satellite before it is worth doing:** the export must carry the
@@ -105,14 +105,11 @@ says so once, plainly ("dashboard service stopped: live telemetry only, no histo
 live and half frozen, with no sign of which half is which, is worse than either.
 
 **`Mission Events` should be a ship's log, and it is missing the entries an operator looks for
-first — requested 2026-09-01.** Four transitions, all already on the bus and all derivable in
+first — requested 2026-09-01.** Three transitions (`beacon on`/`beacon off` is there already), all already on the bus and all derivable in
 `features/events/observed.ts` the way the existing entries are: `eps_status.external_power` flipping
 ("mains lost" / "mains restored" — the charging investigation kept wanting that timestamp);
 `payload_photo` arriving (an on-demand `photo` and a mission `mission_frame` are different lines, with
-file name and sequence); `adcs_status.gnss.fix` flipping, with the satellite count; and
-`comms_status.beacon_enabled` flipping ("beacon on" / "beacon off" — the field was called
-`lora_enabled` until 2026-09-03, and the old key is published beside it only until a build reading
-the new one is deployed). Rename the widget to what it is —
+file name and sequence); `adcs_status.gnss.fix` flipping, with the satellite count. Rename the widget to what it is —
 a ship's log, *бортовой журнал*. The honest limitation stays: this log starts when the page does.
 Whether the satellite should keep an `events` table of its own — the same transitions recorded by DHS
 beside `radio_log`, exported and replayed with the mission — is a decision filed in `cubesat-sim`'s
@@ -143,16 +140,12 @@ declination, which is what tilts the terminator with the season. **The orbit sta
 sunlight does not**: where the Sun stands over the Earth needs nothing measured, so it is exact for
 the real planet even though the satellite drawn against it is not, and the widget prints the
 subsolar point so the shading is checkable rather than decorative. Which instant to draw is
-`features/orbit/useSunInstant.ts`, and that split is the one judgement call in the change: the live
-page and the `yarn demo` replay draw **now** (the demo replays a past afternoon, but the viewer is
-looking at a globe, and a night somewhere other than their own reads as broken), while a mission
-opened from the timeline draws **its own instant**, because there the past afternoon is the point and
-the scrubber already says so. `sun.test.ts` asserts against the almanac rather than against a
+`features/orbit/useSunInstant.ts`: now, because the globe is on the live page only. `sun.test.ts` asserts against the almanac rather than against a
 previous run — solstice declinations, equinoxes, and the equation of time at its annual extremes.
 
 **The bundled recording is a placeholder.** `client/scripts/make-placeholder-recording.mjs` generates
-it and it is meant to be thrown away — the demo should replay a real walk exported from the
-satellite. The stack has run on the Pi twice, and there are recorded missions, so what Stage 7 waits
+it and it is meant to be thrown away — the `replay` build should carry a real walk exported from the
+satellite. The public demo does not use it since 2026-12-28: it is a simulated flight. The stack has run on the Pi twice, and there are recorded missions, so what Stage 7 waits
 on is a *walk* rather than a working satellite. See the note under Stage 6 above for what the export
 must carry first.
 
@@ -170,6 +163,14 @@ unknown) — the archive dialog mirrors that by disabling DELETE with the reason
 on the satellite, so it is in neither the radio vocabulary nor this console's mirror of it — the
 archive dialog is the only thing here that sends it. When the general fence is built, the
 network-shaped half of that is what it should look like.
+
+**The field dashboard has never met a real node.** Everything is tested against parsed lines and
+`cubesat-receiver --simulate`. What the bench has to settle, with the satellite in `FLIGHT` and a
+second Meshtastic node holding the `CubeSat` channel: that the channel is found by its name, that a
+beacon arrives with its RSSI, SNR and hops, that a command typed on the page is answered, and that
+unplugging the node is reported and recovered from. Two things it does not do: the map tiles come
+from the internet, so with no network the track is drawn on an empty map; and there is no archive
+view, although everything heard is kept in the receiver's database.
 
 **There is no end-to-end test.** The Cypress spec went with the PHP backend: it stubbed
 `/api/cubesat/*` endpoints that no longer exist and asserted on widgets that were rewritten, so it

@@ -1,7 +1,7 @@
 # Dashboard architecture
 
-**Status:** agreed 2026-08-25, and carried out — Stages 3 and 4 of
-[`dashboard-plan.md`](dashboard-plan.md) have landed. The PHP/CodeIgniter backend and MySQL it
+**Status:** agreed 2026-08-25, and carried out; [`dashboard-plan.md`](dashboard-plan.md) says what is
+left. The PHP/CodeIgniter backend and MySQL it
 replaced are deleted; `README.md`, `ROADMAP.md` and `CLAUDE.md` describe the system as it now is.
 
 This repository stops being a cloud backend with a React frontend attached, and becomes **one user
@@ -16,15 +16,17 @@ interface with several data sources behind a single seam**. No PHP and no MySQL 
 | 1 | Live dashboard in `GROUND` | the satellite | the satellite's own MQTT bus and SQLite |
 | 2 | Mission archive: list the missions, replay one, delete one | the satellite | the satellite's SQLite, and `delete_mission` on its command bus |
 | 3 | Public demo, always reachable on the internet | ordinary static hosting | itself — no backend at all |
-| 4 | Ground receiver: a Heltec V4 on USB (future) | a laptop | a local serial link and its own SQLite |
+| 4 | Field dashboard: hear the satellite on a trip, and command it | a field computer with a Meshtastic node on USB | the radio, through `receiver/` and its own SQLite |
 
 They draw the same map, the same 3D attitude, the same charts, the same photographs. They differ
-only in where the numbers come from. That is the whole architecture: **the UI must not know which
-case it is in.**
+only in where the numbers come from. That is the whole architecture: **no widget may know which
+case it is in.** Case 4 is a page of its own over the same widgets (`FieldDashboard.tsx`): the radio
+carries no picture and no live orientation, and some readings only on request.
 
 The seam is `client/src/features/telemetry/source.ts` — the `TelemetrySource` interface — with
 `sources/live.ts` (MQTT over WebSockets plus the dashboard's read-only REST) and
-`sources/replay.ts` (a bundled recording) behind it, one of the two chosen at build time through the
+`sources/simulation.ts` (a simulated satellite, the public demo) and `sources/replay.ts` (a bundled
+recording) and `sources/radio.ts` (the receiver on this computer) behind it, one of them chosen at build time through the
 `#active-source` alias. Every widget is fed from `Dashboard.tsx` and none of them knows about
 transport. (Before Stage 3 the seam was an RTK Query `telemetryAPI.ts` over the PHP API.)
 
@@ -38,7 +40,8 @@ full screen; that enlarges the same `<img>`, never opens a second stream.
 
 **Two layouts** (2026-12-06). The satellite *now* and a *trip* get different pages, and
 `Dashboard.tsx` is the only place that chooses: the trip layout is used while a mission replays off
-the timeline and for the bundled demo recording (`source.kind === 'replay'`). It leads with the
+the timeline and for a bundled recording (`source.kind === 'replay'`). The public demo is on the live
+layout. It leads with the
 Mission Track map (the route, the part the playhead has reached, and each photograph pinned where a
 GNSS fix within 30 s vouches for it, `features/timeline/photoPositions.ts`), then the camera,
 attitude, charts, the power/ADCS/payload cards, events and the radio log. Nothing that commands, and
@@ -152,17 +155,17 @@ expensive to retrofit:
    payload schemas are in `cubesat-sim/README.md` and the columns in `dhs/schema.py`, and
    `types.ts` is redefined from them (it once described the PHP API) — which is what stops the
    emulator being faithful to something imaginary.
-4. **Anything reaching outside must degrade visibly.** `features/weather/useWeather.ts` calls
-   `https://api.meteo.miksoft.pro/current` (the widget is currently not on the page). That works on
-   hosting and fails when `GROUND` has fallen back to its own access point, which has no internet,
-   and in `FLIGHT`, which has no network at all. The same holds for the map tiles (Esri), the
-   web fonts (Google Fonts) and the 3D labels' glyph data (troika's default CDN), which the page
-   also fetches from third parties.
+4. **Anything reaching outside must degrade visibly.** The map tiles (Esri), the web fonts (Google
+   Fonts) and the 3D labels' glyph data (troika's default CDN) come from third parties. That works
+   on hosting and fails when `GROUND` has fallen back to its own access point, or in the field, where
+   there may be no internet.
 
-**A recorded mission makes a better demo than a generator.** Case 3 is case 2 with a static JSON
-file instead of a REST endpoint: export a real walk — track, attitude, photographs — and the public
-demo replays something the satellite actually measured, reusing the whole timeline implementation.
-A synthetic source is then only needed for the live view, and even that can loop the same file.
+**The demo is a simulated flight, not a recording** (decided 2026-12-28). It used to loop a bundled
+trip, on the argument that a recording shows something the satellite actually measured. A visitor saw
+a player rather than a satellite. The demo now runs the live page over `sources/simulation.ts`: a
+satellite on the simulated orbit, now, that answers commands. There is no archive and no playback
+control, and a line at the top says it is a simulation. The recording stays as the `replay` build, for
+working on the trip layout with no satellite around.
 
 ---
 

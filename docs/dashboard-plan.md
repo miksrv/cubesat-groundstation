@@ -20,7 +20,7 @@ Work spans two repositories. Each stage says which one it lands in.
 
 ---
 
-## Stage 0 — Remove the cloud leg · *cubesat-sim*
+## Stage 0 — Remove the cloud leg · *cubesat-sim* · ✅ done
 
 Independent of everything else; first only because it makes every later file smaller.
 
@@ -38,7 +38,7 @@ Independent of everything else; first only because it makes every later file sma
 
 ---
 
-## Stage 1 — The `attitude` table · *cubesat-sim*
+## Stage 1 — The `attitude` table · *cubesat-sim* · ✅ done
 
 Blocks Stage 6. Does not block the live view.
 
@@ -60,7 +60,7 @@ Blocks Stage 6. Does not block the live view.
 
 ---
 
-## Stage 2 — mosquitto WebSocket listener and ACL · *cubesat-sim*
+## Stage 2 — mosquitto WebSocket listener and ACL · *cubesat-sim* · ✅ done
 
 - A second listener speaking `protocol websockets`, and an ACL file, both installed by
   `scripts/install.sh` alongside the units
@@ -95,11 +95,11 @@ The centre of the whole rework. Nothing in Stage 5 may start before this is sett
   - `StaticSource` — a mission exported to JSON, bundled with the build
 - Selection by configuration at build time. **No `if (DEMO)` inside a widget** — that variant breaks
   every time the live path is edited, and nobody notices until it is deployed
-- **Attitude bypasses Redux.** 2 Hz through a dispatch and a re-render of a three.js scene will
+- **Attitude bypasses React state.** 2 Hz through a state update and a re-render of a three.js scene will
   stutter; the quaternion goes to a ref and the scene updates imperatively, with slerp between
   samples for smoothness the sensor cadence cannot provide
-- `getWeather` must degrade visibly: it calls an absolute external URL, which has no internet on
-  `GROUND`'s fallback access point and no network at all in `FLIGHT`
+- Everything fetched from outside must degrade visibly; the weather widget this was written about was
+  removed on 2026-12-28
 
 **Done when:** every widget renders against `StaticSource` with no backend running anywhere.
 
@@ -111,7 +111,7 @@ REST for the archive) and `ReplaySource` (a recording, no backend at all) behind
 live bundle carries mqtt.js and no recording, the replay bundle carries the recording and no
 mqtt.js.
 
-Attitude has its own channel into a ref, never through Redux; RTK Query is gone with the backend it
+Attitude has its own channel into a ref, never through React state; RTK Query is gone with the backend it
 wrapped. Three things the old UI showed that the satellite does not measure were removed rather
 than dashed out: a battery current and wattage derived from a field no sensor produces, four
 per-subsystem temperatures where there are three thermometers, and an RSSI/SNR/latency/packet-loss
@@ -157,7 +157,7 @@ Two things the deletion turned up:
 
 ---
 
-## Stage 5 — The satellite's dashboard service · *cubesat-sim*
+## Stage 5 — The satellite's dashboard service · *cubesat-sim* · ✅ done
 
 Written against the contract Stage 3 has already fixed.
 
@@ -199,7 +199,7 @@ dashboard service is read-only by construction (`archive.py` opens the file `mod
 dialog publishes `delete_mission` on `cubesat/command` and DHS — the database's one writer —
 performs it and answers on `dhs_status.last_delete`. And **the answer is correlated**: that status
 is retained, so a page opening later meets somebody else's result as a matter of course, which is
-why this is the one command the UI stamps with a `request_id`. `capabilities.deleteMissions` is
+why the dialog matches it by the `request_id` it sent. `capabilities.deleteMissions` is
 false on the replay source, and the dialog then renders no delete at all rather than a button that
 can only fail.
 
@@ -207,26 +207,37 @@ can only fail.
 
 ## Stage 7 — The public demo · *groundstation*
 
+**The demo no longer waits for this** (2026-12-28): it is a simulated flight on the live page
+(`sources/simulation.ts`), not a replayed recording. What is left of this stage is exporting a real
+mission, photographs included, to replace the placeholder in the `replay` build.
+
 **Two additions since this was written.** The export has to carry the mission's `radio_log` rows
 (2026-08-29: the Radio Link Log widget replays them, and the client-side loader already accepts
-them) and its photographs — `{mission, telemetry, attitude}` is the whole body today, while frames
+them) and its photographs — `{mission, telemetry, attitude, radio}` is the whole body today, while frames
 live under `photos/<mission_id>/` and are listed separately. And only `FLIGHT` records (since
 2026-09-01, with `DIAG` and its `diag.db` since removed), so the mission to export is a trip; a
 session in `GROUND` leaves nothing to export, which is deliberate.
 
 - Export a real walk through Stage 5's endpoint, commit the JSON with the build
-- The demo replays something the satellite actually measured rather than a generator's idea of it,
-  and reuses the whole of Stage 6
+- The `replay` build then plays something the satellite actually measured rather than a generator's
+  idea of it, and reuses the whole of Stage 6
 - Deploy as plain files. It must work on a host with no rewrite rules — which holds while there is
   no `react-router`; if addressable mission URLs are wanted, hash routing is the only option that
   keeps it true
 
 ---
 
-## Stage 8 — The USB ground receiver · *groundstation* · later
+## Stage 8 — The field dashboard · *groundstation* · built 2026-12-28, not run with a real node
 
-Not built now. The constraint that costs nothing today: the receiver stores into **the same schema**
-as `dhs/schema.py`, so `ArchiveSource` and Stage 6 work against it unchanged.
+For a satellite on a trip: a computer with a Meshtastic node on USB shows what the radio brings and
+sends commands back.
+
+- `receiver/` (Python) holds the node, takes only broadcasts on the channel named `CubeSat`, folds
+  the beacon and the replies into one state, records everything in **the same schema** as
+  `dhs/schema.py`, and serves the page and its data on this computer
+- `PUBLIC_SOURCE=radio` builds the page: `sources/radio.ts` and `FieldDashboard.tsx`
+- Commands are an allowlist of compact lines. No `reboot`, by the owner's decision, and no
+  `profile maintenance`, which would switch the radio off
 
 ---
 
