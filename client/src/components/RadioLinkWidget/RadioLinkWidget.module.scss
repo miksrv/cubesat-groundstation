@@ -1,0 +1,42 @@
+@use '../../styles/mixins' as *;
+
+.panel {
+    @include fill-card;
+}
+
+.age {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 4px 0 10px;
+}
+
+.ageValue {
+    font-family: var(--font-family-mono);
+    font-size: 1.7rem;
+    line-height: 1.1;
+}
+
+/* The groups share the height the map beside them gives the row. */
+.body {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.group {
+    font-size: 0.6rem;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-color-secondary);
+}
+
+.error {
+    margin-top: 6px;
+    font-size: 0.72rem;
+    color: var(--color-red);
+}

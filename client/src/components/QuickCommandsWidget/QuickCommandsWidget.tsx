@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { Container } from 'simple-react-ui-kit'
 
 import { postNotice } from '../../features/console/notices'
-import type { Command, CommandName, CommsStatus, Profile } from '../../features/telemetry/types'
+import type { Command, CommandName, CommsStatus, Profile, QueryName } from '../../features/telemetry/types'
 import { getSource } from '../../features/telemetry/useSource'
 
 import styles from './QuickCommandsWidget.module.scss'
@@ -18,7 +18,7 @@ import styles from './QuickCommandsWidget.module.scss'
  * buttons. What still surfaces — via `postNotice`, into that same console — is a
  * publish that *failed*: it produces no echo, and a silent button would be a lie.
  *
- * These are exactly the commands the radio carries. They go onto
+ * The radio carries all of these but `get_telemetry`. They go onto
  * `cubesat/command` — the same topic a laptop, the `cubesat` CLI and an uplink
  * relayed off the radio all use — so nothing downstream knows or cares that
  * this one came from a browser. One vocabulary, whatever the channel.
@@ -118,6 +118,25 @@ const ROWS: Array<{ label: string; buttons: QuickButton[] }> = [
     }
 ]
 
+/** Asked over the radio, one line each. Only where the page cannot know: see
+ *  {@link TelemetrySource.ask}. */
+const QUESTIONS: Array<{ label: string; buttons: Array<{ label: string; query: QueryName }> }> = [
+    {
+        label: 'Ask',
+        buttons: [
+            { label: 'Environment', query: 'env' },
+            { label: 'System', query: 'sys' }
+        ]
+    },
+    {
+        label: 'Find',
+        buttons: [
+            { label: 'Position', query: 'pos' },
+            { label: 'Ping', query: 'ping' }
+        ]
+    }
+]
+
 /** How long a first press on a confirming button stays armed. */
 const CONFIRM_MS = 5000
 
@@ -130,15 +149,11 @@ interface Props {
     /** The profile OBC reports, for marking the current profile button. Null
      *  marks neither, for the same reason as the beacon pair. */
     profile?: string | null
-    /** True while a recorded mission is being replayed: the buttons stay where
-     *  they are — the widget set does not change with the mode — and refuse to
-     *  publish, because the satellite's present is not what is on screen. */
-    disabled?: boolean
 }
 
-const QuickCommandsWidget: React.FC<Props> = ({ comms = null, profile = null, disabled = false }) => {
+const QuickCommandsWidget: React.FC<Props> = ({ comms = null, profile = null }) => {
     const source = getSource()
-    const [pending, setPending] = useState<CommandName | null>(null)
+    const [pending, setPending] = useState<CommandName | QueryName | null>(null)
     // The confirming command whose first press is waiting for a second.
     const [armed, setArmed] = useState<CommandName | null>(null)
 
@@ -155,12 +170,17 @@ const QuickCommandsWidget: React.FC<Props> = ({ comms = null, profile = null, di
     // button is disabled. Disabled is honest where hidden was mute and enabled
     // would be a button that quietly does nothing.
     const commandable = source.capabilities.commands
-    const locked = !commandable || disabled || pending != null
+    const locked = !commandable || pending != null
 
-    const send = async (command: Command) => {
-        setPending(command.command)
+    const rows = ROWS.map((row) => ({
+        ...row,
+        buttons: row.buttons.filter((button) => source.refuses?.(button.command) == null)
+    })).filter((row) => row.buttons.length > 0)
+
+    const publish = async (name: CommandName | QueryName, go: () => Promise<void> | undefined) => {
+        setPending(name)
         try {
-            await source.send(command)
+            await go()
             // Said nothing, deliberately (2026-09-01). The command comes back
             // off `cubesat/command` and prints itself in the Mission Console —
             // one transcript, in the order the bus saw things, covering this
@@ -170,7 +190,7 @@ const QuickCommandsWidget: React.FC<Props> = ({ comms = null, profile = null, di
             // Except this. A publish that never reached the broker produces no
             // echo, so without a line here the button looks like it worked.
             postNotice(
-                `Quick command ${command.command} failed: ${
+                `Quick command ${name} failed: ${
                     error instanceof Error ? error.message : 'the broker did not accept it'
                 }`
             )
@@ -185,7 +205,28 @@ const QuickCommandsWidget: React.FC<Props> = ({ comms = null, profile = null, di
             className={styles.panel}
         >
             <div className={styles.rows}>
-                {ROWS.map((row) => (
+                {(source.ask != null ? QUESTIONS : []).map((row) => (
+                    <div
+                        key={row.label}
+                        className={styles.row}
+                        role='group'
+                        aria-label={row.label}
+                    >
+                        <span className={styles.rowLabel}>{row.label}</span>
+                        {row.buttons.map(({ label, query }) => (
+                            <button
+                                key={query}
+                                type='button'
+                                className={styles.button}
+                                disabled={locked}
+                                onClick={() => void publish(query, () => source.ask?.(query))}
+                            >
+                                {pending === query ? '…' : label.toUpperCase()}
+                            </button>
+                        ))}
+                    </div>
+                ))}
+                {rows.map((row) => (
                     <div
                         key={row.label}
                         className={styles.row}
@@ -230,7 +271,7 @@ const QuickCommandsWidget: React.FC<Props> = ({ comms = null, profile = null, di
                                             return
                                         }
                                         setArmed(null)
-                                        void send(command)
+                                        void publish(command.command, () => source.send(command))
                                     }}
                                 >
                                     {text}
@@ -251,10 +292,7 @@ const QuickCommandsWidget: React.FC<Props> = ({ comms = null, profile = null, di
                     Press again to reboot. The satellite comes back in GROUND and this page loses it meanwhile.
                 </div>
             )}
-            {disabled && <div className={styles.feedback}>Replaying a recorded mission — commands are off</div>}
-            {!disabled && !commandable && (
-                <div className={styles.feedback}>This source has no satellite to command</div>
-            )}
+            {!commandable && <div className={styles.feedback}>This source has no satellite to command</div>}
         </Container>
     )
 }

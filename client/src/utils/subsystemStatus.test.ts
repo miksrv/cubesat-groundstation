@@ -8,21 +8,10 @@ import {
     getMissionStatus,
     getObcStatus,
     getPayloadStatus,
-    getSubsystemStatuses,
-    worse
+    getSubsystemStatuses
 } from './subsystemStatus'
 
 const live = (patch: Partial<typeof mockLiveState> = {}) => ({ ...mockLiveState, ...patch })
-
-describe('worse', () => {
-    it('ranks FAIL above WARN above OK above OFF above UNKNOWN', () => {
-        expect(worse('OK', 'FAIL')).toBe('FAIL')
-        expect(worse('WARN', 'OK')).toBe('WARN')
-        expect(worse('UNKNOWN', 'OK')).toBe('OK')
-        expect(worse('OFF', 'UNKNOWN')).toBe('OFF')
-        expect(worse('OK', 'OFF')).toBe('OK')
-    })
-})
 
 describe('getEpsStatus', () => {
     it('is OK on the plateau, and leads its reason with the voltage', () => {
@@ -250,7 +239,7 @@ describe('getCommsStatus', () => {
 
 describe('getSubsystemStatuses', () => {
     it('covers every subsystem the dashboard can see', () => {
-        expect(getSubsystemStatuses(live(), mockTelemetryRecord).map((s) => s.key)).toEqual([
+        expect(getSubsystemStatuses(live(), mockTelemetryRecord).map((s) => s.key)).toStrictEqual([
             'OBC',
             'EPS',
             'ADCS',

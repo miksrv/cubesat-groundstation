@@ -64,7 +64,7 @@ const RIGHT_CHIP_X = 304
 const STILL_STROKE = 'var(--text-color-secondary)'
 
 /**
- * The service name carries the same verdict the Subsystem Status widget shows,
+ * The service name carries the same verdict the status bar shows,
  * so the two panels cannot disagree about a subsystem while both are on screen.
  *
  * OK is deliberately absent: a healthy name stays plain white. Colour here is
@@ -151,7 +151,7 @@ interface Props {
 }
 
 const MqttBusMonitorWidget: React.FC<Props> = React.memo(({ live }) => {
-    // OBC's verdict, the same one the Subsystem Status widget renders. It is
+    // OBC's verdict, the same one the status bar renders. It is
     // read for two different things: the name's colour (where OFF and NO DATA
     // stay distinct findings) and whether a line is drawn at all (where they
     // agree — nothing is on the wire in either case).

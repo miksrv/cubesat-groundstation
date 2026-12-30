@@ -1,0 +1,11 @@
+@use '../../styles/mixins' as *;
+
+.rowCards {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+
+    @include breakpoint-tablet {
+        grid-template-columns: 1fr;
+    }
+}

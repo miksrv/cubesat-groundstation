@@ -1,12 +1,11 @@
 import React, { useMemo } from 'react'
-import { Container, Skeleton } from 'simple-react-ui-kit'
 
 import type { EpsStatus, LiveState, ObcStatus, TelemetryRecord } from '../../features/telemetry/types'
 import { chartColors } from '../../styles/chartColors'
 import { applyObcVerdict, getEpsStatus } from '../../utils/subsystemStatus'
 import Sparkline from '../common/Sparkline/Sparkline'
 import StatRow from '../common/StatRow/StatRow'
-import StatusBadge from '../common/StatusBadge/StatusBadge'
+import SubsystemCard from '../common/SubsystemCard/SubsystemCard'
 
 import styles from './PowerSystemWidget.module.scss'
 
@@ -21,6 +20,12 @@ interface Props {
     /** Recorded rows, newest first, for the voltage trend. */
     history: TelemetryRecord[]
     isLoading: boolean
+    /** False over the radio, where the voltage slope and the estimate from it
+     *  are not transmitted: two rows that could never fill. */
+    rates?: boolean
+    /** Set when the reading no longer describes the satellite: how old it is,
+     *  in place of a verdict on its health. */
+    outdated?: string | null
 }
 
 const barColorByStatus: Record<'OK' | 'WARN' | 'FAIL' | 'OFF' | 'UNKNOWN', string> = {
@@ -30,6 +35,8 @@ const barColorByStatus: Record<'OK' | 'WARN' | 'FAIL' | 'OFF' | 'UNKNOWN', strin
     OFF: 'var(--text-color-secondary)',
     UNKNOWN: 'var(--text-color-secondary)'
 }
+
+const LEVEL_ACCENT = { OK: 'green', WARN: 'orange', FAIL: 'red', OFF: 'green', UNKNOWN: 'default' } as const
 
 /**
  * The satellite's own estimate, formatted. **It is not computed here**
@@ -83,7 +90,7 @@ const rateLine = (voltageRate: number | null, chargeRate: number | null): string
 /**
  * The footer's line, a couple of words at most — it shares its row with the
  * badge. `getEpsStatus().detail` leads with the voltage, which is the right
- * tooltip for the Subsystem Status widget but a duplicate here — the Battery
+ * tooltip for the status bar but a duplicate here — the Battery
  * Voltage row is five lines up. SAFE and CRITICAL name the satellite's own
  * descent thresholds, and **those are volts** since 2026-09-04: 3.58 V and
  * 3.45 V, where this comment used to say 25 % and 10 %.
@@ -132,10 +139,12 @@ const EMPTY: LiveState = {
  * row comes from the satellite's own `time_to_empty_sec`/`time_to_full_sec`
  * rather than from arithmetic here: see {@link timeRemaining}.
  */
-const PowerSystemWidget: React.FC<Props> = React.memo(({ eps, obc, history, isLoading }) => {
+const PowerSystemWidget: React.FC<Props> = React.memo((props) => {
+    const { eps, obc, history, isLoading, rates = true, outdated = null } = props
     const showSkeleton = isLoading && !eps
     const live: LiveState = { ...EMPTY, eps, obc }
-    const status = applyObcVerdict(getEpsStatus(live), live)
+    const verdict = applyObcVerdict(getEpsStatus(live), live)
+    const status = outdated == null ? verdict : { ...verdict, status: 'UNKNOWN' as const, detail: outdated }
     const batteryLevel = eps?.batteryPercent ?? null
     const voltageRate = eps?.voltageRate ?? null
     const chargeRate = eps?.chargeRate ?? null
@@ -149,19 +158,18 @@ const PowerSystemWidget: React.FC<Props> = React.memo(({ eps, obc, history, isLo
     )
 
     return (
-        <Container
+        <SubsystemCard
             title='Electrical Power System'
-            className={styles.panel}
+            loading={showSkeleton}
+            health={status}
+            detail={outdated ?? footerLine(status, eps)}
         >
-            {showSkeleton && <Skeleton style={{ height: '160px', width: '100%' }} />}
-            {!showSkeleton && (
-                <div className={styles.body}>
-                    <StatRow
-                        label='Battery Voltage'
-                        value={eps?.voltage != null ? `${eps.voltage.toFixed(3)} V` : '—'}
-                        mono
-                    />
-                    {/*
+            <StatRow
+                label='Battery Voltage'
+                value={eps?.voltage != null ? `${eps.voltage.toFixed(3)} V` : '—'}
+                mono
+            />
+            {/*
                       The label carries "(derived)" because the value cannot: this
                       percentage is the voltage above through an *inferred* pack
                       curve, not a reading, and the row directly under a measured
@@ -169,12 +177,14 @@ const PowerSystemWidget: React.FC<Props> = React.memo(({ eps, obc, history, isLo
                       A label suffix rather than a hover — nothing on this page
                       explains itself only on hover.
                     */}
-                    <StatRow
-                        label='Battery Level (derived)'
-                        value={batteryLevel != null ? `${batteryLevel.toFixed(1)} %` : '—'}
-                        mono
-                        accent={status.status === 'FAIL' ? 'red' : status.status === 'WARN' ? 'orange' : 'green'}
-                    />
+            <StatRow
+                label='Battery Level (derived)'
+                value={batteryLevel != null ? `${batteryLevel.toFixed(1)} %` : '—'}
+                mono
+                accent={LEVEL_ACCENT[status.status]}
+            />
+            {rates && (
+                <>
                     {/*
                       Millivolts per hour first, because that is the slope the
                       satellite's power policy compares against −30 mV/h to decide
@@ -195,39 +205,32 @@ const PowerSystemWidget: React.FC<Props> = React.memo(({ eps, obc, history, isLo
                         mono
                         accent={eps?.timeToEmptySec != null ? 'orange' : 'default'}
                     />
-                    <StatRow
-                        label='Power Source'
-                        value={eps?.externalPower === true ? 'Mains' : eps?.externalPower === false ? 'Battery' : '—'}
-                        accent={eps?.externalPower === true ? 'main' : 'default'}
-                    />
-                    <div className={styles.barTrack}>
-                        <div
-                            className={styles.barFill}
-                            style={{
-                                width: `${Math.min(100, Math.max(0, batteryLevel ?? 0))}%`,
-                                background: barColorByStatus[status.status]
-                            }}
-                        />
-                    </div>
-                    {/* Blue is the Battery Voltage series' own hue in Telemetry
+                </>
+            )}
+            <StatRow
+                label='Power Source'
+                value={eps?.externalPower === true ? 'Mains' : eps?.externalPower === false ? 'Battery' : '—'}
+                accent={eps?.externalPower === true ? 'main' : 'default'}
+            />
+            <div className={styles.barTrack}>
+                <div
+                    className={styles.barFill}
+                    style={{
+                        width: `${Math.min(100, Math.max(0, batteryLevel ?? 0))}%`,
+                        background: barColorByStatus[status.status]
+                    }}
+                />
+            </div>
+            {/* Blue is the Battery Voltage series' own hue in Telemetry
                         Graphs — colour follows the entity across widgets. Last
                         in the card, mirroring the Temperatures layout. */}
-                    <div className={styles.trend}>
-                        <Sparkline
-                            values={voltageTrend}
-                            color={chartColors.blue[0]}
-                        />
-                    </div>
-                    <div className={styles.footer}>
-                        <span className={styles.footerLabel}>{footerLine(status, eps)}</span>
-                        <StatusBadge
-                            status={status.status}
-                            label={status.status === 'OK' ? 'NOMINAL' : undefined}
-                        />
-                    </div>
-                </div>
-            )}
-        </Container>
+            <div className={styles.trend}>
+                <Sparkline
+                    values={voltageTrend}
+                    color={chartColors.blue[0]}
+                />
+            </div>
+        </SubsystemCard>
     )
 })
 

@@ -1,5 +1,6 @@
+import { render, screen } from '@testing-library/react'
+
 import type { RadioEvent } from '../../features/telemetry/types'
-import { render, screen } from '../../test-utils'
 
 import RadioLinkLogWidget from './RadioLinkLogWidget'
 

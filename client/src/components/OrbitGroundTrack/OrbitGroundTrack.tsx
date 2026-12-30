@@ -12,7 +12,7 @@ interface Props {
     history: TelemetryRecord[]
     orbit: OrbitState | null
     /** Epoch seconds — the moment the globe's daylight is drawn for: now while
-     *  the page is live (and in the `yarn demo` replay), the playhead while a
+     *  the page is live (the public demo included), the playhead while a
      *  mission is being replayed. `useSunInstant` is where that rule lives. */
     sunInstant: number
     isLoading: boolean

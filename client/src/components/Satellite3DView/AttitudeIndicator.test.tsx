@@ -1,6 +1,7 @@
+import { render, screen } from '@testing-library/react'
+
 import type { AdcsStatus } from '../../features/telemetry/types'
 import { mockAdcs } from '../../test-fixtures'
-import { render, screen } from '../../test-utils'
 
 import AttitudeIndicator from './AttitudeIndicator'
 

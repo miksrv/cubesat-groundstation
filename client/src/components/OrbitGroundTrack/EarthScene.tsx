@@ -23,6 +23,10 @@ interface Props {
 const EARTH_RADIUS = 2
 const EARTH_REAL_RADIUS_KM = 6371
 
+/** How much of the history the track and the ring are drawn from: the newest
+ *  rows, half an hour at the satellite's cadence. History is newest first. */
+const TRACK_ROWS = 60
+
 const Earth: React.FC<{ sunDirection: THREE.Vector3 }> = ({ sunDirection }) => {
     const [dayMap, nightMap] = useTexture([earthDayUrl, earthNightUrl])
     const material = useMemo(() => createEarthMaterial(dayMap, nightMap), [dayMap, nightMap])
@@ -119,11 +123,11 @@ const OrbitRing: React.FC<OrbitRingProps> = ({ orbit, latest, history }) => {
         const altitudeKm = gnssAltitudeM != null ? gnssAltitudeM / 1000 : (simulatedAltitudeKm ?? 500)
         const radius = EARTH_RADIUS * (1 + altitudeKm / EARTH_REAL_RADIUS_KM)
 
-        // Fit the ring through the actual ground track (oldest vs. newest valid
+        // Fit the ring through the actual ground track (oldest vs. newest recent
         // fix gives the widest, most stable angular baseline) so it always
         // matches the real satellite position/inclination instead of the
         // independently-simulated /orbit elements.
-        const validFixes = history.filter((r) => r.gnss.lat != null && r.gnss.lon != null)
+        const validFixes = history.slice(0, TRACK_ROWS).filter((r) => r.gnss.lat != null && r.gnss.lon != null)
         if (validFixes.length >= 2) {
             const first = validFixes[0]
             const last = validFixes[validFixes.length - 1]
@@ -154,7 +158,7 @@ const GroundTrack: React.FC<{ history: TelemetryRecord[] }> = ({ history }) => {
         const radius = EARTH_RADIUS * 1.015
         return history
             .filter((r) => r.gnss.lat != null && r.gnss.lon != null)
-            .slice(-60)
+            .slice(0, TRACK_ROWS)
             .map((r) => latLonToVector3(r.gnss.lat!, r.gnss.lon!, radius))
     }, [history])
 

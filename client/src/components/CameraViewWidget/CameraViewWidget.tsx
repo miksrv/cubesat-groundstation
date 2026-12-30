@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { Container, Skeleton } from 'simple-react-ui-kit'
 
 import type { CameraShot, PayloadStatus } from '../../features/telemetry/types'
+import { useEscape } from '../../utils/useEscape'
 
 import styles from './CameraViewWidget.module.scss'
 
@@ -10,7 +11,7 @@ interface Props {
     /** The newest image, already resolved to something an `<img>` can load —
      *  base64 pixels off the bus, or a URL into the mission's directory. */
     shot: CameraShot | null
-    /** Whether this source can deliver photographs at all. False on the
+    /** Whether this source can deliver photographs at all. False on a
      *  bundled recording, and the empty state says so instead of implying a
      *  camera that never answers. */
     photosAvailable: boolean
@@ -191,15 +192,7 @@ interface LightboxProps {
  * reason it was chosen there.
  */
 const Lightbox: React.FC<LightboxProps> = ({ shot, onClose, onError }) => {
-    useEffect(() => {
-        const onKey = (event: KeyboardEvent): void => {
-            if (event.key === 'Escape') {
-                onClose()
-            }
-        }
-        document.addEventListener('keydown', onKey)
-        return () => document.removeEventListener('keydown', onKey)
-    }, [onClose])
+    useEscape(onClose)
 
     // The page behind must not scroll under the overlay: a wheel over a
     // full-screen photograph should do nothing, not move the dashboard the

@@ -1,10 +1,11 @@
 import { act } from 'react'
 
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+
 import type { MissionSummary, TelemetryRecord } from '../../features/telemetry/types'
 import { mockLiveState, mockTelemetryRecord } from '../../test-fixtures'
 import type { FakeSource } from '../../test-source'
 import { installFakeSource } from '../../test-source'
-import { fireEvent, render, screen, waitFor } from '../../test-utils'
 
 import Dashboard from './Dashboard'
 
@@ -53,9 +54,6 @@ describe('Dashboard', () => {
         }
         // Hidden, not deleted.
         expect(screen.queryByText(/Orbit Info/)).not.toBeInTheDocument()
-        // WeatherWidget is hidden, not deleted: it was filler for an empty
-        // slot, and the Flight Recorder that took its place is telemetry.
-        expect(screen.queryByText(/Weather/)).not.toBeInTheDocument()
         // The trip's map belongs to the trip layout only.
         expect(screen.queryByText('Mission Track')).not.toBeInTheDocument()
     })
@@ -81,12 +79,23 @@ describe('Dashboard', () => {
         await waitFor(() => expect(screen.getByText('BP_GUEST · 10.10.0.62')).toBeInTheDocument())
     })
 
-    it('gives the bundled demo recording the trip layout', () => {
+    it('gives the bundled recording the trip layout', () => {
         Object.defineProperty(source, 'kind', { value: 'replay' })
         render(<Dashboard />)
         expect(screen.getByText('Mission Track')).toBeInTheDocument()
         expect(screen.queryByText(/Quick Commands/)).not.toBeInTheDocument()
         expect(screen.queryByText(/MQTT Bus Monitor/)).not.toBeInTheDocument()
+    })
+
+    it('gives the public demo the live page, with no recording to play', () => {
+        Object.defineProperty(source, 'kind', { value: 'simulation' })
+        source.capabilities = { ...source.capabilities, archive: false }
+        render(<Dashboard />)
+        expect(screen.getByText(/Quick Commands/)).toBeInTheDocument()
+        expect(screen.getByText(/Ground Station Link/, { selector: 'h3' })).toBeInTheDocument()
+        expect(screen.getByText('SIMULATION')).toBeInTheDocument()
+        expect(screen.queryByText('MISSION ARCHIVE')).not.toBeInTheDocument()
+        expect(screen.queryByText('Mission Track')).not.toBeInTheDocument()
     })
 
     it('draws what the source pushes, with no polling involved', async () => {

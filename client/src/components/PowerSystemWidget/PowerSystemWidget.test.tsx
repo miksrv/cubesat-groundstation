@@ -1,5 +1,6 @@
+import { render, screen } from '@testing-library/react'
+
 import { mockEps, mockTelemetryRecord } from '../../test-fixtures'
-import { render, screen } from '../../test-utils'
 
 import PowerSystemWidget from './PowerSystemWidget'
 

@@ -24,6 +24,12 @@ interface Props {
      *  satellite. A broker that is down must not look like a satellite that
      *  has not published yet. */
     connection: ConnectionState
+    /** Over the radio neither the uptime nor the subsystems' health is known, so
+     *  they are left out rather than shown as dashes for ever. The network is
+     *  known only from an answer, and is shown beside that answer's age. */
+    radioOnly?: boolean
+    /** Set when the state no longer describes the satellite: how old it is. */
+    outdated?: string | null
 }
 
 const LINK_STATUS: Record<ConnectionState, { label: string; value: string; dot: string }> = {
@@ -47,7 +53,7 @@ const LIGHT_CLASS: Record<StatusLevel, string> = {
  * asking to be found there, which is a different situation from a profile that
  * chose it.
  */
-const describeNetwork = (network: HostNetwork | null): { text: string; title: string; className: string } => {
+export const describeNetwork = (network: HostNetwork | null): { text: string; title: string; className: string } => {
     if (network == null) {
         return { text: '—', title: 'HOSTD has not reported the network yet', className: '' }
     }
@@ -122,7 +128,8 @@ const obcBadgeClass = (state: string): string => {
     }
 }
 
-const MissionStatusBar: React.FC<Props> = ({ live, latest, network, isLoading, connection }) => {
+const MissionStatusBar: React.FC<Props> = (props) => {
+    const { live, latest, network, isLoading, connection, radioOnly = false, outdated = null } = props
     const [utcClock, setUtcClock] = useState('')
 
     useEffect(() => {
@@ -173,9 +180,10 @@ const MissionStatusBar: React.FC<Props> = ({ live, latest, network, isLoading, c
             <div className={styles.stats}>
                 <div className={styles.stat}>
                     <span className={styles.statLabel}>Mission Status</span>
-                    <span className={`${styles.statValue} ${statusBadgeClass(missionStatus)}`}>
+                    <span className={`${styles.statValue} ${statusBadgeClass(outdated == null ? missionStatus : '')}`}>
                         <span className={styles.statusDot} />
                         {missionStatus}
+                        {outdated != null && ` · ${outdated}`}
                     </span>
                 </div>
 
@@ -184,35 +192,39 @@ const MissionStatusBar: React.FC<Props> = ({ live, latest, network, isLoading, c
                     <span className={`${styles.statValue} ${styles.mono}`}>{utcTime || '—'}</span>
                 </div>
 
-                <div className={`${styles.stat} ${styles.hideMobile}`}>
-                    <span className={styles.statLabel}>Mission Time</span>
-                    <span className={`${styles.statValue} ${styles.mono}`}>
-                        {formatMissionTime(latest?.uptimeSeconds)}
-                    </span>
-                </div>
+                {!radioOnly && (
+                    <>
+                        <div className={`${styles.stat} ${styles.hideMobile}`}>
+                            <span className={styles.statLabel}>Mission Time</span>
+                            <span className={`${styles.statValue} ${styles.mono}`}>
+                                {formatMissionTime(latest?.uptimeSeconds)}
+                            </span>
+                        </div>
 
-                {/*
+                        {/*
                   One light per subsystem, in a fixed order so the eye learns
                   where each one is. This used to be a whole card (Subsystem
                   Status); the cards below carry the detail, and the reason is on
                   hover here, because a colour alone says a subsystem is unhappy
                   without saying why.
                 */}
-                <div className={`${styles.stat} ${styles.hideMobile}`}>
-                    <span className={styles.statLabel}>Subsystems</span>
-                    <span className={styles.lights}>
-                        {subsystems.map((s) => (
-                            <span
-                                key={s.key}
-                                className={`${styles.light} ${LIGHT_CLASS[s.status]}`}
-                                title={`${s.label}: ${s.status} — ${s.detail}`}
-                            >
-                                <span className={styles.lightDot} />
-                                {s.key}
+                        <div className={`${styles.stat} ${styles.hideMobile}`}>
+                            <span className={styles.statLabel}>Subsystems</span>
+                            <span className={styles.lights}>
+                                {subsystems.map((s) => (
+                                    <span
+                                        key={s.key}
+                                        className={`${styles.light} ${LIGHT_CLASS[s.status]}`}
+                                        title={`${s.label}: ${s.status} — ${s.detail}`}
+                                    >
+                                        <span className={styles.lightDot} />
+                                        {s.key}
+                                    </span>
+                                ))}
                             </span>
-                        ))}
-                    </span>
-                </div>
+                        </div>
+                    </>
+                )}
 
                 <div className={styles.stat}>
                     {/* The MQTT connection to the broker — not data freshness,
@@ -225,19 +237,21 @@ const MissionStatusBar: React.FC<Props> = ({ live, latest, network, isLoading, c
                     </span>
                 </div>
 
-                <div
-                    className={styles.stat}
-                    title={net.title}
-                >
-                    <span className={styles.statLabel}>Network</span>
-                    <span className={`${styles.statValue} ${styles.mono} ${net.className}`}>{net.text}</span>
-                </div>
+                {!radioOnly && (
+                    <div
+                        className={styles.stat}
+                        title={net.title}
+                    >
+                        <span className={styles.statLabel}>Network</span>
+                        <span className={`${styles.statValue} ${styles.mono} ${net.className}`}>{net.text}</span>
+                    </div>
+                )}
             </div>
 
             <div className={styles.right}>
                 <Badge
                     label={obcState}
-                    className={obcBadgeClass(obcState)}
+                    className={obcBadgeClass(outdated == null ? obcState : '')}
                 />
                 {isLoading && <span className={styles.syncing}>SYNC</span>}
             </div>

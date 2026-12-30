@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import type { HostNetwork, MissionSummary } from '../../features/telemetry/types'
 import { getSource } from '../../features/telemetry/useSource'
 import { distanceLabel, durationLabel, endReasonLabel, startedAtLabel } from '../../features/timeline/labels'
+import { useEscape } from '../../utils/useEscape'
 
 import styles from './MissionArchiveDialog.module.scss'
 
@@ -33,7 +34,7 @@ interface Props {
  * either. The satellite remains the authority — its refusal is still shown
  * verbatim if this guess is ever wrong.
  */
-export const deleteBlockedReason = (network: HostNetwork | null): string | null => {
+const deleteBlockedReason = (network: HostNetwork | null): string | null => {
     if (network == null || network.mode === 'unknown') {
         return 'Deleting is unavailable until the satellite reports its network.'
     }
@@ -105,15 +106,7 @@ const MissionArchiveDialog: React.FC<Props> = ({ missions, onPick, onDelete, onC
     // Escape closes it. The dialog covers the page, so the key that gets out of
     // every other dialog has to get out of this one; without it the only way
     // back to the live view is a mouse.
-    useEffect(() => {
-        const onKey = (event: KeyboardEvent): void => {
-            if (event.key === 'Escape') {
-                onClose()
-            }
-        }
-        document.addEventListener('keydown', onKey)
-        return () => document.removeEventListener('keydown', onKey)
-    }, [onClose])
+    useEscape(onClose)
 
     // Focus moves into the panel when it opens, so the keyboard is inside the
     // dialog rather than still on the page behind it.

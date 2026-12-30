@@ -1,5 +1,6 @@
+import { render, screen } from '@testing-library/react'
+
 import { emptyLiveState, mockLiveState } from '../../test-fixtures'
-import { render, screen } from '../../test-utils'
 
 import MqttBusMonitorWidget from './MqttBusMonitorWidget'
 

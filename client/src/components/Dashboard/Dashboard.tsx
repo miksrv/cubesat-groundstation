@@ -1,11 +1,11 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useMemo } from 'react'
 
 import { useObservedEvents } from '../../features/events/useObservedEvents'
 import { useOperatorLocation } from '../../features/location/useOperatorLocation'
 import { useOrbit } from '../../features/orbit/useOrbit'
 import { useSunInstant } from '../../features/orbit/useSunInstant'
-import type { TelemetryRecord } from '../../features/telemetry/types'
 import { EMPTY_LIVE_STATE } from '../../features/telemetry/types'
+import { useHistory } from '../../features/telemetry/useHistory'
 import { getSource, useCameraShot, useConnection, useLiveState, useRadioLog } from '../../features/telemetry/useSource'
 import { placePhotos } from '../../features/timeline/photoPositions'
 import { epochOf } from '../../features/timeline/playback'
@@ -35,26 +35,12 @@ import TelemetryGraphsWidget from '../TelemetryGraphsWidget/TelemetryGraphsWidge
 
 import styles from './Dashboard.module.scss'
 
-/** How many recorded rows the charts draw. */
-const HISTORY_ROWS = 200
-
-/**
- * How often the recorded history is re-read.
- *
- * Not a polling interval for the *live* view — that arrives by subscription and
- * costs nothing to keep current. This is only for what the satellite records
- * rather than publishes: the host's CPU, RAM and disk, and the chart history.
- * DHS writes one row every 30 s in `NOMINAL`, so asking much faster than that
- * would re-read the same rows.
- */
-const HISTORY_REFRESH_MS = 30_000
-
 /**
  * The one place data is fetched.
  *
  * Every widget below takes plain props and none of them knows where the numbers
  * came from — which is what lets the same code run against the satellite, a
- * mission replayed out of the archive, and a recording bundled with a static
+ * mission replayed out of the archive, and a simulated satellite in a static
  * build that has no backend at all.
  *
  * Two channels, deliberately different in kind:
@@ -86,12 +72,13 @@ const HISTORY_REFRESH_MS = 30_000
  * satellite saw and measured along it. The switch happens once, on entering and
  * leaving, never while either is on screen.
  *
- * The bundled demo recording is a trip too, played rather than picked, and it
- * gets the same page.
+ * A bundled recording is a trip too, played rather than picked, and it gets the
+ * same page. The public demo is not one: it is a simulated satellite flying now,
+ * so it gets the live page, with no archive to open.
  *
  * The two that command rather than display — the console and the quick commands
  * — are not on the replay page at all: there is no present to command while a
- * past afternoon is on screen. On the demo recording they are on neither page,
+ * past afternoon is on screen. On a bundled recording they are on neither page,
  * for the same reason.
  */
 const Dashboard: React.FC = () => {
@@ -111,11 +98,12 @@ const Dashboard: React.FC = () => {
     // before it was taken puts the satellite somewhere it had not reached.
     const replaying = timeline.phase === 'ready'
     const recording = getSource().kind === 'replay'
-    // The live page only: a recording's ground station is the default one,
+    const simulated = getSource().kind === 'simulation'
+    // The real satellite only: elsewhere the ground station is the default one,
     // and a public demo has no business asking a visitor where they are.
-    const operator = useOperatorLocation(!recording)
+    const operator = useOperatorLocation(getSource().kind === 'live')
     // The photographs of the trip on screen, once per mission: the replayed
-    // camera and the pins on the track map read the same list. The demo's trip
+    // camera and the pins on the track map read the same list. The bundled recording's trip
     // is the mission its recording has open; the live page needs no list.
     const tripMissionId = replaying
         ? (timeline.detail?.mission.id ?? null)
@@ -125,51 +113,9 @@ const Dashboard: React.FC = () => {
     const missionPhotos = useMissionPhotos(tripMissionId)
     const replayShot = useReplayShot(missionPhotos, timeline.detail?.mission.id ?? null, timeline.playhead)
 
-    const [history, setHistory] = useState<TelemetryRecord[]>([])
-    const [historyError, setHistoryError] = useState(false)
-    const [historyLoaded, setHistoryLoaded] = useState(false)
+    const { rows: history, error: historyError, loaded: historyLoaded } = useHistory()
 
-    useEffect(() => {
-        let cancelled = false
-        const read = async () => {
-            try {
-                const rows = await getSource().recentTelemetry(HISTORY_ROWS)
-                if (!cancelled) {
-                    // Kept as the same array when nothing changed: a replay
-                    // re-reads every second, and a fresh array each time would
-                    // re-render every chart for the same rows.
-                    setHistory((current) =>
-                        current.length === rows.length && current[0]?.timestamp === rows[0]?.timestamp ? current : rows
-                    )
-                    setHistoryError(false)
-                }
-            } catch {
-                // Survivable: the live view is a separate channel and keeps
-                // working. Only the charts and the host metrics go stale, and
-                // saying so beats blanking a dashboard that is still correct.
-                if (!cancelled) {
-                    setHistoryError(true)
-                }
-            } finally {
-                if (!cancelled) {
-                    setHistoryLoaded(true)
-                }
-            }
-        }
-        void read()
-        // The source says how fast its history moves: the satellite's own
-        // cadence by default, the playhead's when the rows are a replay — so a
-        // chart is never ten rows behind the widgets beside it.
-        const timer = setInterval(() => void read(), getSource().capabilities.historyRefreshMs ?? HISTORY_REFRESH_MS)
-        return () => {
-            cancelled = true
-            clearInterval(timer)
-        }
-    }, [])
-
-    // Which sky the globe is shaded with: the viewer's present. The globe is
-    // on the live page only, and `useSunInstant` carries the argument.
-    const sunInstant = useSunInstant(null)
+    const sunInstant = useSunInstant()
     // One clock: while the timeline is active every widget reads its instant.
     // Before the mission's first row the replayed state is honestly empty —
     // nothing had been recorded yet — never the live satellite's present.
@@ -189,10 +135,10 @@ const Dashboard: React.FC = () => {
     const connecting = !replaying && live.obc == null && !historyLoaded
 
     // The trip's route. A picked mission has all of it, so the map can show the
-    // part still ahead of the playhead; the demo has what it has played so far.
+    // part still ahead of the playhead; the bundled recording has what it has played so far.
     const track = replaying ? (timeline.detail?.telemetry ?? []) : shownHistory
     const trackPlayhead = replaying ? timeline.playhead : latest != null ? epochOf(latest.timestamp) : null
-    // On the demo only what has been taken by now: its later photographs exist
+    // On the bundled recording only what has been taken by now: its later photographs exist
     // in the listing already, and pinning them would give the ending away.
     const tripPhotos = useMemo(
         () => (replaying || trackPlayhead == null ? missionPhotos : missionPhotos.filter((p) => p.at <= trackPlayhead)),
@@ -272,10 +218,18 @@ const Dashboard: React.FC = () => {
                 isLoading={connecting}
                 connection={connection}
             />
-            <MissionTimelineBar
-                timeline={timeline}
-                network={live.host?.network ?? null}
-            />
+            {getSource().capabilities.archive && (
+                <MissionTimelineBar
+                    timeline={timeline}
+                    network={live.host?.network ?? null}
+                />
+            )}
+            {simulated && (
+                <div className={styles.simulationNote}>
+                    <b>SIMULATION</b> A virtual CubeSat in orbit. The telemetry is computed in this page, not received
+                    from the real satellite.
+                </div>
+            )}
             {!replaying && historyError && (
                 <div className={styles.errorBanner}>
                     ⚠ The recorded history is unreachable — live telemetry is unaffected
@@ -304,10 +258,9 @@ const Dashboard: React.FC = () => {
                         />
                         {camera}
                     </div>
-                    {/* The public demo flies the satellite along the
-                        simulated orbit to the default ground station: there
-                        is no satellite behind it to place on a map. */}
-                    <div className={recording ? styles.rowTripMiddleDemo : styles.rowTripMiddle}>
+                    {/* A bundled recording has no link of its own to draw, so
+                        its map flies the simulated orbit. */}
+                    <div className={recording ? styles.rowTripMiddleRecording : styles.rowTripMiddle}>
                         {attitudeView}
                         {recording && (
                             <GroundStationLinkMap
@@ -342,6 +295,7 @@ const Dashboard: React.FC = () => {
                             host={shown.host}
                             isLoading={connecting}
                             operator={operator}
+                            orbit={simulated ? orbit : undefined}
                         />
                         {/* The widest of the three: in GROUND the camera is
                             what a visitor at the desk looks at first. */}
@@ -385,12 +339,10 @@ const Dashboard: React.FC = () => {
                         <MissionConsoleWidget
                             live={live}
                             latest={history[0] ?? null}
-                            disabled={false}
                         />
                         <QuickCommandsWidget
                             comms={live.comms}
                             profile={live.obc?.profile ?? null}
-                            disabled={false}
                         />
                     </div>
                     {/* The bus as it is: the raw stream, the topic diagram, and

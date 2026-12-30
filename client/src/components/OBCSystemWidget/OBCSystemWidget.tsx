@@ -1,9 +1,8 @@
 import React from 'react'
-import { Container, Skeleton } from 'simple-react-ui-kit'
 
 import type { LiveState, TelemetryRecord } from '../../features/telemetry/types'
 import { getObcStatus } from '../../utils/subsystemStatus'
-import StatusBadge from '../common/StatusBadge/StatusBadge'
+import SubsystemCard from '../common/SubsystemCard/SubsystemCard'
 
 import styles from './OBCSystemWidget.module.scss'
 
@@ -11,8 +10,9 @@ interface Props {
     live: LiveState
     /**
      * The newest recorded row. CPU, RAM and disk are not on any status topic —
-     * only DHS records them — so these numbers are up to one DHS cadence old
-     * (30 s in NOMINAL) and absent entirely while no mission is being recorded.
+     * only DHS assembles them, so these numbers are up to one DHS cadence old
+     * (30 s in NOMINAL). In GROUND, where nothing is recorded, the rows come
+     * from the dashboard service's memory.
      */
     latest: TelemetryRecord | null
     isLoading: boolean
@@ -113,65 +113,56 @@ const OBCSystemWidget: React.FC<Props> = React.memo(({ live, latest, isLoading }
             : undefined
 
     return (
-        <Container
+        <SubsystemCard
             title='On-Board Computer'
-            className={styles.panel}
+            loading={showSkeleton}
+            health={status}
         >
-            {showSkeleton && <Skeleton style={{ height: '200px', width: '100%' }} />}
-            {!showSkeleton && (
-                <div className={styles.body}>
-                    <UsageBar
-                        label='CPU Usage'
-                        percent={latest?.cpuPercent ?? null}
-                    />
-                    <UsageBar
-                        label='RAM Usage'
-                        percent={latest?.ramPercent ?? null}
-                    />
-                    <UsageBar
-                        label='Storage Usage'
-                        percent={latest?.diskPercent ?? null}
-                    />
-                    {/* Swap in use means RAM already ran out once — on a Pi it
+            <div className={styles.rows}>
+                <UsageBar
+                    label='CPU Usage'
+                    percent={latest?.cpuPercent ?? null}
+                />
+                <UsageBar
+                    label='RAM Usage'
+                    percent={latest?.ramPercent ?? null}
+                />
+                <UsageBar
+                    label='Storage Usage'
+                    percent={latest?.diskPercent ?? null}
+                />
+                {/* Swap in use means RAM already ran out once — on a Pi it
                         is also SD-card wear, which is this satellite's fuel. */}
-                    <UsageBar
-                        label='Swap Usage'
-                        percent={latest?.swapPercent ?? null}
-                    />
-                    {/* The SoC is the one thermometer on board that can get into
+                <UsageBar
+                    label='Swap Usage'
+                    percent={latest?.swapPercent ?? null}
+                />
+                {/* The SoC is the one thermometer on board that can get into
                         trouble: it throttles at 80 °C. Amber from 70 so the warning
                         comes before the throttling does. The trend is in Telemetry
                         Graphs; this row used to live in a Temperatures card. */}
-                    <MetaRow
-                        label='SoC temp'
-                        value={latest?.cpuTemperature != null ? `${latest.cpuTemperature.toFixed(1)}°C` : '—'}
-                        warn={latest?.cpuTemperature != null && latest.cpuTemperature > SOC_WARN_C}
-                        title='The Raspberry Pi throttles at 80 °C'
-                    />
-                    <MetaRow
-                        label='Uptime'
-                        value={formatUptime(latest?.uptimeSeconds)}
-                    />
-                    <MetaRow
-                        label='Mission state'
-                        value={live.obc?.status ?? '—'}
-                    />
-                    <MetaRow
-                        label='Profile'
-                        value={partial ? `${applied} — requested ${requested}` : (applied ?? '—')}
-                        warn={partial}
-                        title={unitsTitle}
-                    />
-                    <div className={styles.footer}>
-                        <span className={styles.footerLabel}>{status.detail}</span>
-                        <StatusBadge
-                            status={status.status}
-                            label={status.status === 'OK' ? 'NOMINAL' : undefined}
-                        />
-                    </div>
-                </div>
-            )}
-        </Container>
+                <MetaRow
+                    label='SoC temp'
+                    value={latest?.cpuTemperature != null ? `${latest.cpuTemperature.toFixed(1)}°C` : '—'}
+                    warn={latest?.cpuTemperature != null && latest.cpuTemperature > SOC_WARN_C}
+                    title='The Raspberry Pi throttles at 80 °C'
+                />
+                <MetaRow
+                    label='Uptime'
+                    value={formatUptime(latest?.uptimeSeconds)}
+                />
+                <MetaRow
+                    label='Mission state'
+                    value={live.obc?.status ?? '—'}
+                />
+                <MetaRow
+                    label='Profile'
+                    value={partial ? `${applied} — requested ${requested}` : (applied ?? '—')}
+                    warn={partial}
+                    title={unitsTitle}
+                />
+            </div>
+        </SubsystemCard>
     )
 })
 
