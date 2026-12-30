@@ -31,9 +31,7 @@ body {
 }
 
 /* Override Container panel padding: the footers sit flush on the card's
-   bottom edge, so the ui-kit's symmetric 15px reads as too much air there.
-   The `section` prefix out-ranks the ui-kit's own rule, which is injected
-   at runtime and would otherwise win the cascade tie. */
+   bottom edge, so the ui-kit's symmetric padding reads as too much air there. */
 section[class*='styles-module_container__'] {
     padding: 15px 15px 6px;
 }
@@ -56,18 +54,11 @@ section[class*='styles-module_container__'] {
 
 :root[data-theme='dark'] {
     --letter-spacing: 0.01em;
-    --width-max: 1400px;
-    --width-menu: 260px;
 
     /* ================================================
        COMMAND CENTER THEME — CubeSat Ground Station
        Near-black UI · minimal chrome · ops-green accent
        ================================================ */
-
-    /* Links */
-    --link-color: #22c55e;
-    --link-color-hover: #4ade80;
-    --link-color-active: #16a34a;
 
     /* Element Heights */
     --size-small: 24px;
@@ -84,8 +75,6 @@ section[class*='styles-module_container__'] {
 
     /* Warning Amber */
     --color-orange: #f59e0b;
-    --color-orange-hover: #d97706;
-    --color-orange-active: #b45309;
     --color-orange-background: rgba(245, 158, 11, 0.1);
 
     /* Critical Red */
@@ -107,19 +96,15 @@ section[class*='styles-module_container__'] {
     --font-family-mono: 'JetBrains Mono', 'Fira Code', 'Cascadia Code', 'Consolas', monospace;
     --text-color-primary: #d4d4d4;
     --text-color-secondary: #636363;
-    --text-color-secondary-hover: #888888;
 
     /* Near-black backgrounds — subtle cool navy tint to match the Mission Control design */
     --border-radius: 4px;
+    --container-radius: var(--border-radius);
     --body-background: #07090c;
     --modal-background: #020304;
     --overlay-background: rgba(0, 0, 0, 0.9);
     --container-shadow: 0 0 0 1px rgba(255, 255, 255, 0.05);
     --container-background-color: #0d1015;
-    --container-error-background-color: rgba(239, 68, 68, 0.08);
-    --container-error-color: var(--color-red);
-    --container-success-background-color: rgba(34, 197, 94, 0.08);
-    --container-success-color: var(--color-green);
 
     /* Input / Dropdowns */
     --dropdown-background-color: #12151a;
@@ -161,11 +146,4 @@ section[class*='styles-module_container__'] {
 
     /* Skeleton Loading */
     --skeleton-background-animation: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.025), transparent);
-
-    /* Operational Status */
-    --status-online: #22c55e;
-    --status-offline: #1c1c1c;
-    --status-warning: #f59e0b;
-    --status-critical: #ef4444;
-    --status-transmitting: #00b8d9;
 }
