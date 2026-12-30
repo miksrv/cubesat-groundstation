@@ -1,6 +1,6 @@
 {
   "contract_version": "1.4.0",
-  "satellite_version": "0.2.0",
+  "satellite_version": "0.3.0",
   "topics": {
     "command": {
       "topic": "cubesat/command",

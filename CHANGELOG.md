@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.3.0
+
+A field dashboard that talks to the satellite by radio, and a public demo that flies a simulated satellite.
+
+### Minor Changes
+
+- Field dashboard: with a Meshtastic node on USB it shows the track, battery, link and radio log without Wi-Fi, and sends commands. It cannot reboot the satellite or switch its radio off
+- Every release carries `cubesat-receiver.tar.gz`, the program behind the field dashboard, with its page already built
+- The public demo is a simulated flight on the live dashboard, not a recording being played
+- New version of the interface library
+
+### Patch Changes
+
+- The Leaflet label is gone from the maps
+- The globe draws the newest part of the track, not the oldest
+- On a phone the status bar no longer runs under the state badge
+- The hidden weather widget and unused code are removed
+
 ## 1.2.0
 
 A redesigned dashboard with a trip view, live camera video and a demo that redeploys itself.
